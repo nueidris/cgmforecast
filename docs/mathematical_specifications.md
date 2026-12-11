@@ -83,3 +83,50 @@ testing uses parameters frozen after the all-training refit.
 The complete model roster, insulin features, constraints, calibration and event
 scores, aggregation, Bayesian stages and held-out protocol are specified in
 [the experimental protocol](experimental_protocol.md).
+
+## Implemented classical Gaussian reference
+
+The untransformed conditional Gaussian AR/X uses an intercept and centered QR.
+Its mergeable statistic is the column mean and a square-root factor of the
+centered augmented predictor/response matrix. For batch sizes $n_A,n_B$
+and mean vectors $m_A,m_B$, QR on the stacked factors also includes the row
+$\sqrt{n_A n_B/(n_A+n_B)}(m_B-m_A)$. This keeps the between-batch sum of
+squares without forming or subtracting raw cross-products.
+
+The synthetic runner starts with the configurable internal split and assigns
+validation measurements to successive per-participant blocks. An origin in
+block $s$ forecasts from the history at that instant. The pooled stage fit
+and baseline calibration use only rows in blocks strictly before $s$ and
+the initial prefix. The conditional likelihood uses a shared maximum-order
+sample. The default excludes nonstationary fits after estimation by checking
+the companion spectral radius against $1-10^{-10}$, and keeps fit diagnostics.
+The density and intervals condition on the stage estimates. Generic ARX takes
+preconstructed predictors aligned at $t-1$ for response $t$ and a deterministic
+future covariate array, with the slice at step $h$ corresponding to $t+h-1$.
+The synthetic runner selects an ordinary AR order and does not construct
+drug-specific covariates. [Implementation and verification](session_02.md)
+
+## Implemented transformed Gaussian reference
+
+The log and softplus fits apply the same conditional Gaussian likelihood
+to the working-scale response and lags. The original-scale likelihood
+adds the log-Jacobian of the observation map once per response. Original
+glucose is strictly positive for these two models. Densities, PIT and
+excursion probabilities are evaluated by mapping the query glucose to
+the latent scale. Predictive intervals apply the monotone inverse to
+latent quantiles. The lognormal point mean uses
+$\exp(\mu_h+\sigma_h^2/2)$, and the softplus point mean integrates the
+response map against the latent Gaussian. Absolute and squared losses use
+these original-scale predictive means.
+
+The softplus profile is computed once for each order using the initial
+conditional transitions, a common response mask and the original-scale
+log-likelihood with Jacobian. Bounds are configurable. The default is
+0.01 to 10 times the initial response median in mg/dL. The implementation
+evaluates 25 log-spaced scales, then refines around the best eligible grid
+point and checks both bounds. This is a numerical profile search with a
+reported grid, finite bounds, and flatness and boundary diagnostics. It
+does not assert uniqueness or a global maximum outside those bounds.
+The resulting scale is fixed at every validation stage. Within each fitted
+process, one fixed transformation and one set of fitted AR coefficients
+supply all four horizons.

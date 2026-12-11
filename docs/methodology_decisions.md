@@ -13,3 +13,30 @@
 | Compute | DuckDB reads projected data directly from Parquet for the large intake. A local deterministic fixture and serial targets establish the reference. | Measure runtime and resident memory before choosing parallel workers or a production ingestion batch size. |
 | Candidate selection | Likelihood estimation, equal-horizon delta NLPD and common fitted process are fixed. Micro-averaging is a proposed first default. | Report micro and macro results. Choose the primary aggregation and final stride from the training design. |
 | Future models | Section 10 is absent. The Gamma conditional mean link alone does not determine which lagged response and innovation enter the GARMA recursion. | Specify the linked response, innovation, initial mean and shape model before implementing Gamma-GARMA. Also specify stability policy, priors and latent-state models at their respective stages. |
+
+## Classical Gaussian smoke comparison
+
+| Decision | Status and rationale |
+| --- | --- |
+| Expanding prefixes | The smoke uses common blocks of 18 verified records per person and a 75% initial prefix. The production schedule remains configurable. |
+| Comparable fits | Conditional AR candidates share the maximum-order response mask. Baselines train on stride-one historical windows with all targets in the stage prefix. |
+| Candidate diagnostics | Gaussian AR is fitted by centered QR. Mark fits invalid for rank deficiency, numerical variance failure or companion radius at least $1-10^{-10}$ under the default smoke policy. The fit reports condition and spectral radius without clipping parameters. |
+| Selection | Rank eligible candidates by equal-horizon micro delta NLPD with the smaller order first on exact ties. Macro, horizon-specific and relative point scores remain descriptive outputs. |
+| Real-data release | The AZT1D official inventory was accessible. Its archive returned HTTP 403. The source-to-grid and bolus-coverage evidence remains pending. |
+
+## AZT1D intake and transformed Gaussian smoke
+
+| Decision | Status and rationale |
+| --- | --- |
+| Released timestamps | The user authorized alignment to the five-minute grid. Preserve a glucose value only if it has a unique, unchanged source match under the documented time-alignment rule. Duplicate, mixed-modality and inconsistent records require separate evidence. |
+| Original source provenance | The verified AZT1D archive distributes processed subject CSVs. A value-preserving MetaboNet link establishes consistency with this release. Certification that no upstream interpolation occurred still depends on the original acquisition and processing evidence. |
+| Insulin availability | Preserve source blanks. The archive describes delivery categories and units, and the positive amounts and explicit zeros can be audited. Named formulations, interval-level recording coverage, and the timing of extended doses require further evidence for paired AR/X. |
+| Softplus profile and validation | Use candidate-specific initial-training bounds and an original-scale objective. Freeze the scale within LFO. Record boundary flags and profile sensitivity. Evaluate identity, log, and softplus on identical origins with matched baselines. |
+
+## AZT1D non-certification and Jaeb candidate staging
+
+| Decision | Status and rationale |
+| --- | --- |
+| AZT1D paired AR/X disposition | **Formally uncertified for paired AR/X** (scope: AZT1D v1 release `10.17632/gk9m674wcx.1` and MetaboNet training/test rows). Primary-source forensic inspection of all 25 CSVs, bundled `Manuscript.pdf`, `README.txt`, and two bundled raw Tandem t:connect exports confirmed: (i) zero insulin-formulation metadata (`insulin_type_bolus` 100% NULL; protocol does not restrict off-label ultra-rapid insulin); (ii) single-subject zero-fill (`7,789 / 7,816` zeros with `BolusType == "0"` from one subject vs. blanks across the other 24, contradicting `Manuscript.pdf` §III-A); (iii) upstream merge defects (`+33` phantom duplicated boluses and `920` repeated `:00`-truncated timestamps in one export pair; stripped `Terminated by Alarm`, `User Aborted`, `Duration`, and `Bolex*` fields in the other); (iv) `67` extended-bolus labels without duration and `1,936` decomposition mismatches from user overrides; and (v) Control-IQ auto-corrections collapsed into MetaboNet `bolus` plus 34.5% missing OCR `Basal`. Re-entry requires raw, uncorrupted per-participant device exports and verified participant-level formulation metadata. |
+| Bolus-semantics screen (`Flair`, `IOBP2`) | Excluded from the clean bolus-ARX candidate pool based on training-only aggregate cadence and dose distributions: `Flair` has median `160.09` positive bolus ticks/day (55.5% of non-null bins, median `0.130 U`), reflecting Medtronic automated basal micro-boluses in `bolus`; `IOBP2` has median `60.78` positive ticks/day (median `0.200 U`) from autonomous iLet dosing with no basal/bolus split and mixed `Fiasp`. Re-admission would require separate protocol approval and raw dose decomposition. |
+| Staged Jaeb crosswalk targets (`ReplaceBG`, `DCLP3`) | Public releases and clinical protocols for `ReplaceBG` (open-loop SAP, threshold suspend excluded) and `DCLP3` (2:1 Control-IQ AID vs. open-loop SAP; protocol-mandated lispro/aspart only) are staged outside VCS in `../data/raw/` with verified SHA-256 hashes (see `docs/source-crosswalk.md`). Staging does not certify native observations or bolus completeness; each source requires a dedicated training-only crosswalk and fixture-tested adapter before admitting real rows. |

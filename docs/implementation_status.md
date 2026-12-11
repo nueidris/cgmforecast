@@ -9,7 +9,26 @@ numerical reference tests. Real-data model estimates and held-out scores are
 future outputs. See the [audit report](../reports/data-audit.qmd) for the
 difference between a public-source label and an eligible native observation.
 
-## Next executable milestone — classical AR/X
+## Current implementation
+
+The synthetic Gaussian AR benchmark, expanding-prefix schedule, baseline
+calibration, score aggregation, and generic ARX interface are operational.
+Classical log and softplus AR now run on the same synthetic validation fixture.
+The AZT1D training crosswalk verified release-value preservation against its
+Mendeley v1 archive, and subsequent forensic inspection formally left **AZT1D
+uncertified for paired AR/X** (see [source-crosswalk.md](source-crosswalk.md)).
+The public **ReplaceBG** and **DCLP3** releases and clinical protocols are now
+staged locally in `../data/raw/` (outside version control) as the active
+crosswalk candidates. The [third session](session_03.md) records the
+transformation benchmark and AZT1D crosswalk results; the
+[second session](session_02.md) records the untransformed AR benchmark.
+
+## Classical AR/X milestones
+
+Items 3–6 have been verified on synthetic data. Items 1–2 remain open for
+the paired real-data cohort (AZT1D is formally uncertified for paired AR/X;
+staged ReplaceBG and DCLP3 releases in `../data/raw/` are the active Item 1
+targets). Items 7–8 are the next modeling milestones.
 
 1. Reconcile a documented public release and the checksum manifest. Start with
    one source having named rapid-acting formulations and sensor and pump event

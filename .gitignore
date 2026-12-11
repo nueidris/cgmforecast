@@ -14,3 +14,9 @@
 /reports/*.html
 /reports/*.pdf
 /reports/*_files/
+credentials.json
+*.pem
+*.key
+*.rds
+config.yml
+secrets.yml
