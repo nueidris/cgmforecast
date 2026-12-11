@@ -40,3 +40,44 @@
 | AZT1D paired AR/X disposition | **Formally uncertified for paired AR/X** (scope: AZT1D v1 release `10.17632/gk9m674wcx.1` and MetaboNet training/test rows). Primary-source forensic inspection of all 25 CSVs, bundled `Manuscript.pdf`, `README.txt`, and two bundled raw Tandem t:connect exports confirmed: (i) zero insulin-formulation metadata (`insulin_type_bolus` 100% NULL; protocol does not restrict off-label ultra-rapid insulin); (ii) single-subject zero-fill (`7,789 / 7,816` zeros with `BolusType == "0"` from one subject vs. blanks across the other 24, contradicting `Manuscript.pdf` §III-A); (iii) upstream merge defects (`+33` phantom duplicated boluses and `920` repeated `:00`-truncated timestamps in one export pair; stripped `Terminated by Alarm`, `User Aborted`, `Duration`, and `Bolex*` fields in the other); (iv) `67` extended-bolus labels without duration and `1,936` decomposition mismatches from user overrides; and (v) Control-IQ auto-corrections collapsed into MetaboNet `bolus` plus 34.5% missing OCR `Basal`. Re-entry requires raw, uncorrupted per-participant device exports and verified participant-level formulation metadata. |
 | Bolus-semantics screen (`Flair`, `IOBP2`) | Excluded from the clean bolus-ARX candidate pool based on training-only aggregate cadence and dose distributions: `Flair` has median `160.09` positive bolus ticks/day (55.5% of non-null bins, median `0.130 U`), reflecting Medtronic automated basal micro-boluses in `bolus`; `IOBP2` has median `60.78` positive ticks/day (median `0.200 U`) from autonomous iLet dosing with no basal/bolus split and mixed `Fiasp`. Re-admission would require separate protocol approval and raw dose decomposition. |
 | Staged Jaeb crosswalk targets (`ReplaceBG`, `DCLP3`) | Public releases and clinical protocols for `ReplaceBG` (open-loop SAP, threshold suspend excluded) and `DCLP3` (2:1 Control-IQ AID vs. open-loop SAP; protocol-mandated lispro/aspart only) were crosswalked in training only (`audit_replacebg()`, `audit_dclp3()`). Both use five-minute `right_endpoint` binning (`(floor(sec/300)+1)*300`) with zero `different_value` and zero `no_source_record` rows. **ReplaceBG** certifies `174` single-analog rapid-acting open-loop SAP subjects (`10,123,025` ticks / `96.23` PY; `64.83–73.03` paired-origin PY for 3h–5h windows) using `HDeviceBasal` positive-duration interval coverage and documented extended-bolus durations. **DCLP3** certifies `96` single-analog Control-IQ subjects (`4,339,900` ticks / `41.26` PY; `33.16–35.23` paired-origin PY for 3h–5h windows) under `paired_certified_no_ext` (excluding unrecorded-duration extended-bolus windows and `> 6h` basal telemetry gaps; noting `Standard` boluses include Control-IQ auto-corrections). Both are fixture-tested (266 passing expectations) and ready for Milestone Item 2 (descriptive training audit) and Item 7 (insulin kernel selection). |
+
+## Bolus coverage review after the Jaeb crosswalks
+
+The legacy paired-certification tier labels reflect preliminary screens. In
+ReplaceBG, the stricter screen requires full five-minute basal coverage from
+one identified pump upload and agreement with the available normal-bolus
+ledger. In DCLP3, spacing between basal rate changes remains a recording
+proxy. An upload or an interval with documented basal activity does not
+establish exhaustive bolus reporting. The latest evidence and conditioning
+criteria are in the [bolus coverage review](bolus-coverage-review.md).
+
+## First paired spline AR/X benchmark
+
+The primary comparison is Gaussian AR and Gaussian ARX with four natural
+cubic spline basis functions over bolus lag. The fixed activity kernel is
+deferred. Five-minute alignment of recorded pump clocks is accepted.
+The dose input is delivered units available by the origin. Planned doses
+and a retrospective final total assigned to an earlier interval would
+introduce future information. Extended and combination delivery can only
+enter when the portion already delivered can be dated and quantified.
+For forecasts, the selected scenario assumes zero new doses and ages the
+known past deliveries; missing past records remain unknown. AR and ARX
+share both training transitions and validation origins.
+
+The ReplaceBG pilot uses the authorized recorded-normal-bolus definition.
+In qualifying five-minute intervals, use delivered normal units agreed by
+the original pump ledger and harmonized record. An explicit harmonized zero
+may be used when the qualifying source window contains no positive normal
+delivery. Exclude extended and combination delivery windows under the
+coverage screen and preserve unresolved dose bins as missing. Future glucose
+targets require observed native CGM continuity. Their actual boluses affect
+neither origin eligibility nor model inputs. Bolus capture beyond this
+operational definition remains unresolved.
+
+Freeze the first qualifying seven-day window from each of eight training
+participants selected deterministically by coverage. Reserve the first 75%
+of observations per participant for estimation. The development cadence
+comparison uses blocks of 18, 36 and 72 validation observations per
+participant and a common one-step forecast-origin stride. The fixed
+five-hour history and micro NLPD selection are pilot settings. See the
+[pilot report](replacebg-pilot.md) for the exact screen and findings.

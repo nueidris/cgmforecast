@@ -58,6 +58,7 @@ conditional_ar_design <- function(index, max_order) {
   lags <- outer(row, seq_len(max_order), `-`)
   list(
     response = index$glucose_mg_dl[row],
+    row = row,
     lags = matrix(
       index$glucose_mg_dl[lags],
       nrow = length(row),

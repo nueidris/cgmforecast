@@ -33,6 +33,7 @@ paired tier (\code{paired_certified_no_ext}) excludes ticks affected by extended
 boluses (\verb{[-4h, 0]} around raw extended-bolus timestamps or positive local
 doses unexplained by raw \code{Standard} boluses) and requires active
 \code{Pump_BasalRateChange} telemetry (\verb{<= 6h} inter-event gap) for zero-bolus
-bins. Note that \code{Standard} boluses in DCLP3 include Control-IQ automated
+bins. This is a coverage proxy, not evidence of complete bolus capture
+throughout each bin. \code{Standard} boluses in DCLP3 include Control-IQ automated
 correction boluses (not separated in the public release).
 }

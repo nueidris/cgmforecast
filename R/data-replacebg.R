@@ -153,7 +153,7 @@ replacebg_classify <- function(connection) {
     CREATE TEMP TABLE basal_gaps AS
     WITH ordered AS (
       SELECT id, sec AS s1, dur_sec,
-        lead(sec) OVER (PARTITION BY id ORDER BY sec) AS next_s1
+        lead(sec) OVER (PARTITION BY id ORDER BY sec, dur_sec) AS next_s1
       FROM raw_basal
       WHERE isfinite(sec)
     )
@@ -396,28 +396,15 @@ replacebg_aggregate <- function(connection, alignment, formulations) {
   )
 }
 
-#' Crosswalk the public ReplaceBG release to MetaboNet training
-#'
-#' @param source_path Path to the ReplaceBG public ZIP archive.
-#' @param train_path Path to the official MetaboNet training Parquet file.
-#' @param output_dir Directory for aggregate CSV outputs.
-#' @param expected_source_sha256 Expected ZIP SHA-256 hash, or `NULL` for fixtures.
-#' @return Character vector of written aggregate CSV paths. No participant-level
-#'   records or crosswalk tables are written.
-#' @details ReplaceBG dates are relative days from enrollment anchored at
-#'   `2015-01-01 00:00:00` in MetaboNet. The primary rule maps raw timestamps to
-#'   the right endpoint of their five-minute bin, `(floor(sec / 300) + 1) * 300`.
-#'   Interval-level pump recording coverage for zero-bolus bins is verified using
-#'   positive-duration delivery intervals from `HDeviceBasal.txt` together with
-#'   non-null local basal records. Formulation certification requires a single
-#'   standard rapid-acting pump analog in `HInsulin.txt` matching MetaboNet
-#'   without concurrent non-pump injections or multi-analog switching.
-#' @export
-audit_replacebg <- function(
+replacebg_run <- function(
   source_path,
   train_path,
-  output_dir,
-  expected_source_sha256 = NULL
+  output_dir = NULL,
+  expected_source_sha256 = NULL,
+  participant_ids = NULL,
+  n_participants = 2L,
+  extract = FALSE,
+  history_steps = 60L
 ) {
   paths <- c(source_path, train_path)
   if (any(!file.exists(paths))) {
@@ -498,6 +485,18 @@ audit_replacebg <- function(
   cgm_q <- DBI::dbQuoteString(connection, extracted[["cgm"]])
   bolus_q <- DBI::dbQuoteString(connection, extracted[["bolus"]])
   basal_q <- DBI::dbQuoteString(connection, extracted[["basal"]])
+  uploads_q <- DBI::dbQuoteString(connection, extracted[["uploads"]])
+
+  DBI::dbExecute(
+    connection,
+    sprintf(
+      "CREATE TEMP TABLE pump_uploads AS
+     SELECT DISTINCT CAST(PtId AS VARCHAR) AS id, RecID AS upload_id
+     FROM read_csv(%s, delim = '|', header = true)
+     WHERE list_contains(str_split(lower(DeviceType), ','), 'insulin-pump')",
+      uploads_q
+    )
+  )
 
   DBI::dbExecute(
     connection,
@@ -524,7 +523,9 @@ audit_replacebg <- function(
       "
       CREATE TEMP TABLE raw_bolus AS
       SELECT CAST(PtID AS VARCHAR) AS id,
+        ParentHDeviceUploadsID AS upload_id,
         BolusType,
+        Normal IS NOT NULL AS normal_recorded,
         coalesce(CAST(Normal AS DOUBLE), 0.0) AS norm_u,
         coalesce(CAST(Extended AS DOUBLE), 0.0) AS ext_u,
         CASE
@@ -551,6 +552,7 @@ audit_replacebg <- function(
       "
       CREATE TEMP TABLE raw_basal AS
       SELECT CAST(PtID AS VARCHAR) AS id,
+        ParentHDeviceUploadsID AS upload_id,
         CAST(Duration AS DOUBLE) / 1000.0 AS dur_sec,
         %.1f + CAST(DeviceDtTmDaysFromEnroll AS DOUBLE) * 86400.0 +
           extract('hour' FROM CAST(DeviceTm AS TIME)) * 3600.0 +
@@ -578,6 +580,28 @@ audit_replacebg <- function(
 
   alignment <- replacebg_alignment_scores(connection)
   replacebg_classify(connection)
+  if (extract) {
+    evidence <- replacebg_pump_coverage(connection)
+    result <- replacebg_extract_eligible(
+      connection,
+      participant_ids,
+      n_participants
+    )
+    attr(result, "audit") <- list(
+      files = data.frame(
+        role = c("source_release", "metabonet_train"),
+        filename = basename(paths),
+        bytes = unname(file.info(paths)$size),
+        sha256 = sha256
+      ),
+      origins_full_bin = evidence$origins_full_bin,
+      full_cohort_paired = replacebg_count_paired_origins(
+        connection,
+        history_steps
+      )
+    )
+    return(result)
+  }
   aggregates <- c(
     list(
       files = data.frame(
@@ -587,7 +611,8 @@ audit_replacebg <- function(
         sha256 = sha256
       )
     ),
-    replacebg_aggregate(connection, alignment, formulations)
+    replacebg_aggregate(connection, alignment, formulations),
+    replacebg_pump_coverage(connection)
   )
 
   dir.create(output_dir, recursive = TRUE, showWarnings = FALSE)
@@ -604,4 +629,73 @@ audit_replacebg <- function(
     )
   }
   files
+}
+
+#' Crosswalk the public ReplaceBG release to MetaboNet training
+#'
+#' @param source_path Path to the ReplaceBG public ZIP archive.
+#' @param train_path Path to the official MetaboNet training Parquet file.
+#' @param output_dir Directory for aggregate CSV outputs.
+#' @param expected_source_sha256 Expected ZIP SHA-256 hash, or `NULL` for fixtures.
+#' @return Character vector of written aggregate CSV paths. No participant-level
+#'   records or crosswalk tables are written.
+#' @details ReplaceBG dates are relative days from enrollment anchored at
+#'   `2015-01-01 00:00:00` in MetaboNet. The primary rule maps raw timestamps to
+#'   the right endpoint of their five-minute bin, `(floor(sec / 300) + 1) * 300`.
+#'   Historical paired tier names identify a basal-telemetry screen. The
+#'   additional full-bin outputs require contiguous actual basal duration
+#'   from a named pump upload and reconcile normal boluses by bin. They
+#'   describe recording evidence. The export has no bolus completeness flag.
+#'   Formulation verification requires a single
+#'   standard rapid-acting pump analog in `HInsulin.txt` matching MetaboNet
+#'   without concurrent non-pump injections or multi-analog switching.
+#' @export
+audit_replacebg <- function(
+  source_path,
+  train_path,
+  output_dir,
+  expected_source_sha256 = NULL
+) {
+  replacebg_run(source_path, train_path, output_dir, expected_source_sha256)
+}
+
+# A recorded zero is conditional on available ledger and full-bin evidence;
+# it does not establish that the device export contains every event.
+extract_replacebg_training <- function(
+  source_path,
+  train_path,
+  participant_ids = NULL,
+  n_participants = 2L,
+  expected_source_sha256 = NULL,
+  history_steps = 60L
+) {
+  if (
+    !is.null(participant_ids) &&
+      (!is.character(participant_ids) ||
+        !length(participant_ids) ||
+        anyNA(participant_ids) ||
+        any(!nzchar(participant_ids)) ||
+        anyDuplicated(participant_ids))
+  ) {
+    stop("participant_ids must be distinct nonempty strings", call. = FALSE)
+  }
+  if (
+    length(n_participants) != 1L ||
+      !is.numeric(n_participants) ||
+      is.na(n_participants) ||
+      !is.finite(n_participants) ||
+      n_participants < 1 ||
+      n_participants != floor(n_participants)
+  ) {
+    stop("n_participants must be a positive integer", call. = FALSE)
+  }
+  replacebg_run(
+    source_path,
+    train_path,
+    expected_source_sha256 = expected_source_sha256,
+    participant_ids = participant_ids,
+    n_participants = n_participants,
+    extract = TRUE,
+    history_steps = history_steps
+  )
 }

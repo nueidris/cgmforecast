@@ -87,11 +87,32 @@ Rscript scripts/run-transformation-smoke.R
 The AZT1D crosswalk verifies `configs/azt1d.yml` against `train.parquet`
 (`outputs/azt1d/`); following forensic inspection, **AZT1D is formally
 uncertified for paired AR/X**. The training-only **ReplaceBG**
-(`outputs/replacebg/`, `174` certified open-loop SAP subjects, `96.23` PY) and
-**DCLP3** (`outputs/dclp3/`, `96` certified Control-IQ AID subjects, `41.26` PY
-excluding unrecorded-duration extended boluses) crosswalks establish the
-certified paired AR/X training cohorts (see
-[source-crosswalk.md](docs/source-crosswalk.md)). The separate synthetic
+(`outputs/replacebg/`) and **DCLP3** (`outputs/dclp3/`) crosswalks establish
+native-CGM and rapid-acting formulation evidence. Whole-bin basal
+coverage and normal-dose agreement are strongest in ReplaceBG.
+Complete bolus recording remains unresolved. See the
+[bolus evidence review](docs/bolus-coverage-review.md). The separate synthetic
 benchmark compares identity, log, and softplus Gaussian AR fits and records the
 frozen softplus profiles in `outputs/transformation-smoke/` (documented in
 [session 3](docs/session_03.md)).
+
+Run the first paired spline AR/X benchmark with synthetic delivered boluses
+using `Rscript scripts/run-spline-smoke.R`. It writes aggregate tables to
+`outputs/spline-arx-smoke/`. The five-hour window in configs/spline-smoke.yml
+is a benchmark setting. The four-function spline basis is fitted jointly
+with the AR coefficients at each expanding stage.
+
+Run the paired ReplaceBG training pilot in two steps. The first command
+freezes the cohort and writes the input and origin manifests. The second
+compares Gaussian AR and four-spline ARX at three refit cadences using the
+same validation origins.
+
+```sh
+Rscript -e 'targets::tar_make(names = "replacebg_pilot_manifest")'
+Rscript scripts/run-replacebg-pilot.R
+```
+
+The pilot uses audited recorded normal boluses and the official training
+file. See the [ReplaceBG pilot report](docs/replacebg-pilot.md) for the dose
+definition, LFO schedule and results. Aggregate tables are generated under
+`outputs/replacebg-pilot/`.

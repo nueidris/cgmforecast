@@ -68,10 +68,10 @@ test_that("DCLP3 classification handles HighLowIndicator, extended-bolus exclusi
     hli = c(0L, 1L, 2L, 0L, 0L, 0L, 0L)
   )
   raw_bolus <- data.frame(
-    id = c("1", "1"),
-    sec_eff = c(301, 1100),
-    amt = c(1.5, 2.0),
-    btype = c("Standard", "Extended")
+    id = c("1", "1", "1"),
+    sec_eff = c(301, 1100, 49801),
+    amt = c(1.5, 2.0, 1.0),
+    btype = c("Standard", "Extended", "Standard")
   )
   # Basal gap > 6h (21600s) between 1500 and 49500 leaves tick 24900 uncovered; 50100 is past max_s
   raw_basal <- data.frame(
@@ -109,6 +109,7 @@ test_that("DCLP3 classification handles HighLowIndicator, extended-bolus exclusi
     out$ext_affected[c(1, 3, 4, 5, 6)],
     c(TRUE, TRUE, TRUE, FALSE, FALSE)
   )
+  expect_true(out$ext_affected[7])
 })
 
 test_that("audit_dclp3 verifies SHA-256, rejects test rows, and computes certified origins", {

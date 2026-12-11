@@ -13,6 +13,8 @@
 #'   training rows. All scores use the original glucose scale.
 #' @param softplus_bounds Optional positive lower and upper bounds for
 #'   profiling the softplus scale on the initial prefix.
+#' @param bolus_spline Compare identity AR and ARX on the same training
+#'   transitions and origins using four natural cubic lag basis columns.
 #' @return A list with horizon scores, aggregated selection scores, individual
 #'   prefix cutoffs, tested origins, baseline calibration and fit diagnostics. A candidate
 #'   failing at any evaluated stage is ineligible for the comparison.
@@ -24,7 +26,8 @@ evaluate_gaussian_lfo <- function(
   insulin_history_steps,
   stride_steps = 1L,
   transformations = "identity",
-  softplus_bounds = NULL
+  softplus_bounds = NULL,
+  bolus_spline = FALSE
 ) {
   if (
     !is.numeric(orders) ||
@@ -44,6 +47,16 @@ evaluate_gaussian_lfo <- function(
     stop("Choose distinct transformations from identity, log and softplus.")
   }
   orders <- sort(as.integer(orders))
+  if (
+    !is.logical(bolus_spline) ||
+      length(bolus_spline) != 1L ||
+      is.na(bolus_spline)
+  ) {
+    stop("bolus_spline must be TRUE or FALSE.")
+  }
+  if (bolus_spline && !identical(transformations, "identity")) {
+    stop("The first spline AR/X comparison uses the identity scale.")
+  }
   index <- lfo_index(data, block_steps)
   evaluation <- build_forecast_origins(
     index,
@@ -66,6 +79,14 @@ evaluate_gaussian_lfo <- function(
   calibration_stage <- lfo_origin_rows(index, calibration_end)
 
   design <- conditional_ar_design(index, max(orders))
+  if (bolus_spline) {
+    design <- lfo_bolus_design(index, design, insulin_history_steps)
+    dose_columns <- paste0(
+      "rapid_insulin_lag_",
+      seq_len(insulin_history_steps) - 1L
+    )
+    inputs$doses <- as.matrix(evaluation$history[, dose_columns, with = FALSE])
+  }
   prepared <- prepare_lfo_candidates(
     orders,
     transformations,
@@ -73,6 +94,13 @@ evaluate_gaussian_lfo <- function(
     softplus_bounds
   )
   candidates <- prepared$specifications
+  candidates$bolus_spline <- FALSE
+  if (bolus_spline) {
+    arx <- candidates
+    arx$bolus_spline <- TRUE
+    arx$model <- paste0("ARX(", arx$order, ")")
+    candidates <- rbind(candidates, arx)
+  }
   results <- lapply(stages, function(stage) {
     evaluate_lfo_stage(
       stage,
@@ -152,6 +180,12 @@ evaluate_lfo_stage <- function(
     )
   })
 
+  scenario <- if (!is.null(inputs$doses)) {
+    bolus_spline_scenario(
+      inputs$doses[rows, , drop = FALSE],
+      max(inputs$horizons)
+    )
+  }
   candidates <- lapply(seq_len(nrow(specifications)), function(i) {
     specification <- specifications[i, ]
     order <- specification$order
@@ -178,6 +212,7 @@ evaluate_lfo_stage <- function(
     fit <- fit_transformed_gaussian_ar(
       response,
       lags,
+      xreg = if (specification$bolus_spline) design$xreg[train, , drop = FALSE],
       transformation = transformation,
       scale = lfo_scale(transformation, scale)
     )
@@ -209,7 +244,8 @@ evaluate_lfo_stage <- function(
           transformation,
           lfo_scale(transformation, scale)
         ),
-        inputs$horizons
+        inputs$horizons,
+        future_xreg = if (specification$bolus_spline) scenario
       )
       predictions <- data.frame(
         origin_id = rep(history$origin_id, each = length(inputs$horizons)),

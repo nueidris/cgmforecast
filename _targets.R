@@ -8,5 +8,7 @@ c(
   azt1d_targets(),
   replacebg_targets(),
   dclp3_targets(),
-  classical_targets()
+  classical_targets(),
+  spline_arx_targets(),
+  replacebg_pilot_targets()
 )

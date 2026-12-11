@@ -302,7 +302,10 @@ observations, participant/timestamp alignment, named rapid-acting formulation,
 extended-bolus timing, and interval-level recording coverage before fitting
 paired real-data AR/X models.
 
-## ReplaceBG and DCLP3 training crosswalk results (certified paired AR/X)
+## Initial ReplaceBG and DCLP3 training crosswalk results
+
+The subsequent [bolus evidence review](bolus-coverage-review.md) qualifies
+the original tier labels and reports the stronger ReplaceBG full-bin screen.
 
 Both staged releases were crosswalked against `train.parquet` (`is_test = FALSE`
 only) using `audit_replacebg()` (`configs/replacebg.yml`, `outputs/replacebg/`,
@@ -338,7 +341,8 @@ both alternating calendar-day panels. Across both training cohorts, there were
   p10 = `1.000`, median = `1.000`, p90 = `1.000`, median abs diff = `0.000 U`
   (`182 / 188` within 2%). Documented extended-bolus `Duration` (ms for
   Tidepool `square`/`dual/square`, min for Diasend `Combination` per
-  `ReadMe.rtf`) is uniformly distributed across `[start, start + Duration)` bins.
+  ReadMe.rtf defines the extended window marked by the preliminary audit. The
+  delivered extended amount was not independently reconstructed for each bin.
   Among `10,732,273` unique-CGM zero-bolus ticks, `10,470,517` (`97.56%`) lie
   inside positive-duration raw `HDeviceBasal.txt` delivery intervals **and**
   have non-null local `basal`.

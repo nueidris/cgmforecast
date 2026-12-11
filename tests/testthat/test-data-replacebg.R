@@ -135,7 +135,8 @@ test_that("audit_replacebg rejects test rows and checksum mismatches and writes 
   writeLines(
     c(
       "RecID|PtId|SiteID|DeviceManufact|DeviceModel|DeviceType|Visit|UploadDtTmDaysFromEnroll|UploadTm|DataSource|InventoryItemDs",
-      "1|10|1|Dexcom|G4|cgm|V1|0|00:00:00|Tidepool|G4"
+      "1|10|1|Dexcom|G4|cgm|V1|0|00:00:00|Tidepool|G4",
+      "2|10|1|Example|Pump|insulin-pump,bgm|V1|0|05:00:00|Tidepool|Pump"
     ),
     file.path(dt_dir, "HDeviceUploads.txt")
   )
@@ -158,14 +159,14 @@ test_that("audit_replacebg rejects test rows and checksum mismatches and writes 
   writeLines(
     c(
       "RecID|ParentHDeviceUploadsID|PtID|SiteID|DeviceDtTmDaysFromEnroll|DeviceTm|BolusType|InjValue|Insulin|Normal|ExpectedNormal|Extended|ExpectedExtended|Duration|ExpectedDuration",
-      "1|1|10|1|0|00:10:01|normal|||2.5|2.5||||"
+      "1|2|10|1|0|00:10:01|normal|||2.5|2.5||||"
     ),
     file.path(dt_dir, "HDeviceBolus.txt")
   )
   writeLines(
     c(
       "RecID|ParentHDeviceUploadsID|PtID|SiteID|DeviceDtTmDaysFromEnroll|DeviceTm|BasalType|Duration|ExpectedDuration|Percnt|Rate|SuprBasalType|SuprDuration|SuprRate",
-      "1|1|10|1|0|00:00:00|scheduled|18000000|18000000||0.8|||"
+      "1|2|10|1|0|00:00:00|scheduled|18000000|18000000||0.8|||"
     ),
     file.path(dt_dir, "HDeviceBasal.txt")
   )
@@ -217,6 +218,29 @@ test_that("audit_replacebg rejects test rows and checksum mismatches and writes 
   expect_equal(paired$subjects, 1L)
   expect_equal(paired$linked_ticks, 30L)
   expect_equal(paired$origins_1h_hist, 7L)
+  stricter <- utils::read.csv(file.path(
+    out_dir,
+    "replacebg_bolus_full_bin.csv"
+  ))
+  expect_equal(sum(stricter$matching_with_full_basal), 30)
+
+  selected <- extract_replacebg_training(zip_path, pq_path, n_participants = 1L)
+  expect_equal(nrow(selected), 30L)
+  expect_equal(unique(selected$participant_id), "10")
+  expect_true(all(selected$official_partition == "train"))
+  expect_equal(sum(selected$rapid_insulin_units), 2.5)
+  expect_true(all(selected$rapid_insulin_provenance == "recorded"))
+  expect_equal(attr(selected, "audit")$origins_full_bin$ticks, 30)
+  expect_equal(nrow(attr(selected, "audit")$files), 2L)
+  expect_equal(nrow(extract_replacebg_training(zip_path, pq_path, "10")), 30L)
+  expect_error(
+    extract_replacebg_training(zip_path, pq_path, "11"),
+    "no eligible"
+  )
+  expect_error(
+    extract_replacebg_training(zip_path, pq_path, n_participants = 0),
+    "positive integer"
+  )
 
   # Reject is_test = TRUE rows
   tr_df$is_test[1] <- TRUE
@@ -230,4 +254,82 @@ test_that("audit_replacebg rejects test rows and checksum mismatches and writes 
     )
   )
   expect_error(audit_replacebg(zip_path, pq_bad, out_dir), "training only")
+  expect_error(extract_replacebg_training(zip_path, pq_bad), "training only")
+})
+
+test_that("whole-bin evidence requires one pump upload and a matching dose ledger", {
+  con <- DBI::dbConnect(duckdb::duckdb(shared_home = FALSE))
+  withr::defer(DBI::dbDisconnect(con, shutdown = TRUE))
+  fixture <- list(
+    training = data.frame(id = "1", tick = 300 * (1:4)),
+    raw_basal = data.frame(
+      id = "1",
+      upload_id = c(1, 1, 2),
+      sec = c(0, 150, 610),
+      dur_sec = c(150, 500, 590)
+    ),
+    pump_uploads = data.frame(id = "1", upload_id = 1:2),
+    raw_bolus = data.frame(
+      id = "1",
+      upload_id = 1,
+      sec = 305,
+      norm_u = 1,
+      ext_u = 0,
+      normal_recorded = TRUE,
+      BolusType = "normal"
+    ),
+    compared = data.frame(
+      id = "1",
+      tick = 300 * (1:4),
+      local_bolus = 0,
+      glucose = 100,
+      local_basal = 1,
+      raw_basal_covered = TRUE,
+      outcome = "matched_unique_cgm",
+      formulation_certified = TRUE,
+      in_ext_window = FALSE
+    )
+  )
+  for (name in names(fixture)) {
+    duckdb::duckdb_register(con, name, fixture[[name]])
+  }
+  evidence <- replacebg_pump_coverage(con)
+  ticks <- DBI::dbGetQuery(
+    con,
+    "SELECT tick FROM pump_covered_bins ORDER BY tick"
+  )
+  expect_equal(ticks$tick, c(300, 600, 1200))
+  expect_equal(evidence$bolus_full_bin$local_zero_raw_positive, 1)
+  expect_equal(evidence$bolus_full_bin$matching_with_full_basal, 2)
+  selected <- replacebg_extract_eligible(con, "1", 1L)
+  expect_equal(nrow(selected), 4L)
+  expect_equal(
+    selected$rapid_insulin_provenance,
+    c("recorded", "missing", "missing", "recorded")
+  )
+  expect_true(all(is.na(selected$rapid_insulin_units[c(2, 3)])))
+})
+
+test_that("paired origins need future native glucose and only past doses", {
+  con <- DBI::dbConnect(duckdb::duckdb(shared_home = FALSE))
+  withr::defer(DBI::dbDisconnect(con, shutdown = TRUE))
+  glucose <- data.frame(
+    id = "1",
+    tick = 300L * seq_len(30L),
+    outcome = "matched_unique_cgm",
+    formulation_certified = TRUE
+  )
+  doses <- glucose[seq_len(15L), c("id", "tick")]
+  duckdb::duckdb_register(con, "compared", glucose)
+  duckdb::duckdb_register(con, "eligible_pump_bins", doses)
+
+  counts <- replacebg_count_paired_origins(con, 12L)
+  expect_equal(as.numeric(counts$paired_origins), 4)
+  expect_equal(as.numeric(counts$recorded_dose_ticks), 15)
+
+  glucose$outcome[26L] <- "no_source_record"
+  duckdb::duckdb_unregister(con, "compared")
+  duckdb::duckdb_register(con, "compared", glucose)
+  counts <- replacebg_count_paired_origins(con, 12L)
+  expect_equal(as.numeric(counts$paired_origins), 2)
 })

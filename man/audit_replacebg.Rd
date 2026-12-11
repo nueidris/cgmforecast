@@ -31,9 +31,11 @@ Crosswalk the public ReplaceBG release to MetaboNet training
 ReplaceBG dates are relative days from enrollment anchored at
 \verb{2015-01-01 00:00:00} in MetaboNet. The primary rule maps raw timestamps to
 the right endpoint of their five-minute bin, \code{(floor(sec / 300) + 1) * 300}.
-Interval-level pump recording coverage for zero-bolus bins is verified using
-positive-duration delivery intervals from \code{HDeviceBasal.txt} together with
-non-null local basal records. Formulation certification requires a single
+Historical paired tier names identify a basal-telemetry screen. The
+additional full-bin outputs require contiguous actual basal duration
+from a named pump upload and reconcile normal boluses by bin. They
+describe recording evidence. The export has no bolus completeness flag.
+Formulation verification requires a single
 standard rapid-acting pump analog in \code{HInsulin.txt} matching MetaboNet
 without concurrent non-pump injections or multi-analog switching.
 }

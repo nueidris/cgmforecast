@@ -238,7 +238,8 @@ dclp3_classify <- function(connection) {
         WHERE g.id = t.id AND t.tick > g.s1 + 300.0 AND t.tick < g.s2 - 300.0
       )) AS raw_basal_covered_6h,
       (
-        (t.bolus IS NOT NULL AND t.bolus > 0 AND (sb.std_amt IS NULL OR abs(t.bolus - sb.std_amt) >= 1e-4))
+        ((coalesce(t.bolus, 0) > 0 OR coalesce(sb.std_amt, 0) > 0)
+          AND (t.bolus IS NULL OR abs(t.bolus - coalesce(sb.std_amt, 0)) >= 1e-4))
         OR EXISTS (
           SELECT 1 FROM raw_ext_bolus_ticks e
           WHERE e.id = t.id AND t.tick >= e.ext_tick - 14400.0 AND t.tick <= e.ext_tick
@@ -451,7 +452,8 @@ dclp3_aggregate <- function(connection, alignment, formulations) {
 #'   boluses (`[-4h, 0]` around raw extended-bolus timestamps or positive local
 #'   doses unexplained by raw `Standard` boluses) and requires active
 #'   `Pump_BasalRateChange` telemetry (`<= 6h` inter-event gap) for zero-bolus
-#'   bins. Note that `Standard` boluses in DCLP3 include Control-IQ automated
+#'   bins. This is a coverage proxy, not evidence of complete bolus capture
+#'   throughout each bin. `Standard` boluses in DCLP3 include Control-IQ automated
 #'   correction boluses (not separated in the public release).
 #' @export
 audit_dclp3 <- function(

@@ -5,8 +5,9 @@
 The statistical package prepares canonical series and paired forecast origins.
 The pipeline separately audits real files and exercises the canonical contract
 on a deterministic longitudinal fixture. The original gMSE implementation has
-numerical reference tests. Real-data model estimates and held-out scores are
-future outputs. See the [audit report](../reports/data-audit.qmd) for the
+numerical reference tests. A small ReplaceBG training pilot has produced
+paired AR/X validation scores. Held-out scores are future outputs. See the
+[audit report](../reports/data-audit.qmd) for the
 difference between a public-source label and an eligible native observation.
 
 ## Current implementation
@@ -18,21 +19,18 @@ The AZT1D training crosswalk verified release-value preservation against its
 Mendeley v1 archive, and subsequent forensic inspection formally left **AZT1D
 uncertified for paired AR/X**. Both staged public Jaeb releases — **ReplaceBG**
 (`audit_replacebg()`) and **DCLP3** (`audit_dclp3()`) — have now passed
-fixture-tested training-only crosswalks, certifying **`270` subjects** and
-**`137.49` patient-years** (`96.23` PY open-loop SAP in ReplaceBG + `41.26` PY
-Control-IQ AID in DCLP3; `97.99–108.26` continuous paired-origin PY for 3h–5h
-insulin windows; see [source-crosswalk.md](source-crosswalk.md)). The
-[third session](session_03.md) records the transformation benchmark and AZT1D
-crosswalk results; the [second session](session_02.md) records the
-untransformed AR benchmark.
+fixture-tested training-only crosswalks with named formulation matches for
+174 ReplaceBG and 96 DCLP3 participants. ReplaceBG's full-bin screen
+establishes pump activity and normal-dose agreement. The approved
+recorded-normal-bolus definition supports the [training pilot](replacebg-pilot.md).
+Exhaustive bolus capture remains unresolved in the public exports. See the
+[bolus evidence review](bolus-coverage-review.md).
 
 ## Classical AR/X milestones
 
-Items 1 and 3–6 are verified (Item 1 certified on `ReplaceBG` and `DCLP3` in
-training; `AZT1D` formally uncertified for paired AR/X; Items 3–6 verified on
-synthetic fixtures). Item 2 (complete descriptive audit on eligible training
-trajectories) and Items 7–8 (rapid-acting kernel + ARX predictors + controlled
-real-data benchmark) are the next milestones.
+Items 3–6 are verified on synthetic fixtures. The recorded-normal-bolus
+adapter and history count are implemented for ReplaceBG. The full descriptive
+audit in item 2 and broader development benchmark in item 8 remain open.
 
 1. Reconcile a documented public release and the checksum manifest. Start with
    one source having named rapid-acting formulations and sensor and pump event
@@ -63,10 +61,9 @@ real-data benchmark) are the next milestones.
    separately by candidate using original-scale initial-training likelihood.
    Test both Jacobians, extreme values, analytic lognormal mean and softplus
    integration, and detect flat or boundary profiles.
-7. Choose a documented rapid-acting activity kernel and a low-dimensional
-   distributed-lag basis using the represented formulations. Add ARX
-   predictors and test past-dose propagation with no future administrations.
-   Measure historical and paired-origin sample loss for the selected durations.
+7. Use four natural cubic lag basis functions for delivered bolus doses.
+   The synthetic paired AR/X comparison is operational. Evaluate history
+   requirements on the eligible cohort. Fixed activity kernels are deferred.
 8. Run synthetic model-selection integration, then a controlled real training
    subset. Record wall time, peak RSS, stride sensitivity, candidate count and
    expected full cost. Select one structure across all horizons by paired delta

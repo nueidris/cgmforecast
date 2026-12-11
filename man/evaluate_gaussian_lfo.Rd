@@ -11,7 +11,8 @@ evaluate_gaussian_lfo(
   insulin_history_steps,
   stride_steps = 1L,
   transformations = "identity",
-  softplus_bounds = NULL
+  softplus_bounds = NULL,
+  bolus_spline = FALSE
 )
 }
 \arguments{
@@ -33,6 +34,9 @@ training rows. All scores use the original glucose scale.}
 
 \item{softplus_bounds}{Optional positive lower and upper bounds for
 profiling the softplus scale on the initial prefix.}
+
+\item{bolus_spline}{Compare identity AR and ARX on the same training
+transitions and origins using four natural cubic lag basis columns.}
 }
 \value{
 A list with horizon scores, aggregated selection scores, individual
