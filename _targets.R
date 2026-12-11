@@ -11,5 +11,6 @@ c(
   classical_targets(),
   spline_arx_targets(),
   replacebg_pilot_targets(),
-  replacebg_replication_targets()
+  replacebg_replication_targets(),
+  replacebg_arma_targets()
 )

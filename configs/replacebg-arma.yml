@@ -1,0 +1,5 @@
+ar_orders: [0, 1, 4, 5]
+ma_orders: [1, 2]
+transformations: [identity, log, softplus]
+profile_grid_size: 9
+output_dir: outputs/replacebg-arma

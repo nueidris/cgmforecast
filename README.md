@@ -135,3 +135,9 @@ Set `CGMFORECAST_WORKERS=4` before a ReplaceBG run to evaluate model
 configurations on four local mirai workers. The default is one worker.
 The [parallel benchmark instructions](docs/replacebg-parallel.md)
 show how to measure both configurations and verify score equality.
+
+Run `CGMFORECAST_WORKERS=4 Rscript scripts/run-replacebg-arma.R` for
+the classical ARMA/X pilot. It uses the frozen training cohort and writes
+outputs to `outputs/replacebg-arma/`. The
+[ARMA/X report](docs/replacebg-arma.md) records the conditional likelihood,
+innovation initialization and configurable search.

@@ -37,16 +37,16 @@ training rows. All scores use the original glucose scale.}
 profiling the softplus scale on the initial prefix.}
 
 \item{bolus_spline}{Compare AR and ARX on the same training transitions and
-  origins using four natural cubic lag basis columns. Profile softplus
-  separately for each order with and without these covariates.}
+origins using four natural cubic lag basis columns. Profile softplus
+separately for each order with and without these covariates.}
 
 \item{workers}{Positive number of local model-configuration workers. More
-  than one uses the optional mirai backend.}
+than one uses the optional mirai backend.}
 }
 \value{
 A list with horizon scores, aggregated selection scores, patient
-  scores keyed by within-run integer identifiers, individual prefix cutoffs,
-  tested origins, baseline calibration and fit diagnostics. A candidate
+scores keyed by within-run integer identifiers, individual prefix cutoffs,
+tested origins, baseline calibration and fit diagnostics. A candidate
 failing at any evaluated stage is ineligible for the comparison.
 }
 \description{

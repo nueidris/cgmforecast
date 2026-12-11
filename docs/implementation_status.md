@@ -36,6 +36,9 @@ the working choice. See the [cohort and replication report](replacebg-replicatio
 The [paired transformation comparison](replacebg-transformations.md)
 used the same frozen cohort and cadence. Softplus improved average micro
 NLPD over identity in both families. Log scored worse.
+The [classical ARMA/X pilot](replacebg-arma.md) used the same frozen origins
+and evaluated 48 configurations. Its selected models had slightly higher
+micro NLPD than the corresponding AR/X representatives.
 
 1. Reconcile a documented public release and the checksum manifest. Start with
    one source having named rapid-acting formulations and sensor and pump event

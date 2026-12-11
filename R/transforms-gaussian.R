@@ -187,6 +187,33 @@ profile_softplus_ar <- function(
   flat_tolerance = 0.01
 ) {
   stability_policy <- match.arg(stability_policy)
+  fit_at_scale <- function(scale) {
+    fit_transformed_gaussian_ar(
+      response,
+      lags,
+      xreg,
+      "softplus",
+      scale,
+      stability_policy,
+      tolerance
+    )
+  }
+  profile_softplus_scale(
+    response,
+    fit_at_scale,
+    bounds,
+    grid_size,
+    flat_tolerance
+  )
+}
+
+profile_softplus_scale <- function(
+  response,
+  fit_at_scale,
+  bounds = NULL,
+  grid_size = 25L,
+  flat_tolerance = 0.01
+) {
   if (!length(response)) {
     stop("Profiling requires a nonempty initial response.", call. = FALSE)
   }
@@ -224,17 +251,6 @@ profile_softplus_ar <- function(
     )
   }
 
-  fit_at_scale <- function(scale) {
-    fit_transformed_gaussian_ar(
-      response,
-      lags,
-      xreg,
-      "softplus",
-      scale,
-      stability_policy,
-      tolerance
-    )
-  }
   log_grid <- seq(log(bounds[1L]), log(bounds[2L]), length.out = grid_size)
   scales <- exp(log_grid)
   scales[c(1L, grid_size)] <- bounds

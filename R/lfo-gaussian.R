@@ -60,6 +60,64 @@ evaluate_gaussian_lfo <- function(
     stop("bolus_spline must be TRUE or FALSE.")
   }
   check_step_count(workers, "workers", 1L)
+  prepared <- prepare_gaussian_lfo(
+    data,
+    max(orders),
+    block_steps,
+    insulin_history_steps,
+    stride_steps,
+    bolus_spline,
+    softplus_bounds
+  )
+  specifications <- prepare_lfo_candidates(
+    orders,
+    transformations,
+    bolus_spline
+  )
+  context <- prepared$context
+  baselines <- prepared$baselines
+  results <- map_lfo_configurations(specifications, context, workers)
+  candidates <- data.table::rbindlist(lapply(results, `[[`, "specification"))
+  diagnostics <- data.table::rbindlist(
+    lapply(results, `[[`, "diagnostics"),
+    fill = TRUE
+  )
+  # Keep the prior stage-major diagnostic order irrespective of scheduling.
+  diagnostics <- diagnostics[
+    order(
+      diagnostics$stage,
+      match(diagnostics$model, specifications$model)
+    ),
+  ]
+  summaries <- c(
+    baselines,
+    stats::setNames(lapply(results, `[[`, "scores"), candidates$model)
+  )
+  scored <- combine_lfo_scores(summaries, context$targets, candidates)
+  c(
+    scored,
+    list(
+      prefixes = prepared$prefixes,
+      origins = prepared$origins,
+      diagnostics = diagnostics,
+      profiles = as.data.frame(candidates)[
+        candidates$transformation == "softplus",
+      ],
+      profile_grid = data.table::rbindlist(lapply(results, `[[`, "grid")),
+      calibration = prepared$calibration
+    )
+  )
+}
+
+prepare_gaussian_lfo <- function(
+  data,
+  max_order,
+  block_steps,
+  insulin_history_steps,
+  stride_steps,
+  bolus_spline,
+  softplus_bounds = NULL
+) {
   index <- lfo_index(data, block_steps)
   evaluation <- build_forecast_origins(
     index,
@@ -81,7 +139,7 @@ evaluate_gaussian_lfo <- function(
   calibration_end$timestamp <- calibration$targets$target_timestamp[last_target]
   calibration_stage <- lfo_origin_rows(index, calibration_end)
 
-  design <- conditional_ar_design(index, max(orders))
+  design <- conditional_ar_design(index, max_order)
   if (bolus_spline) {
     design <- lfo_bolus_design(index, design, insulin_history_steps)
     dose_columns <- paste0(
@@ -90,11 +148,6 @@ evaluate_gaussian_lfo <- function(
     )
     inputs$doses <- as.matrix(evaluation$history[, dose_columns, with = FALSE])
   }
-  specifications <- prepare_lfo_candidates(
-    orders,
-    transformations,
-    bolus_spline
-  )
   targets <- evaluation$targets
   people <- data.table::rleidv(
     evaluation$origins,
@@ -145,41 +198,19 @@ evaluate_gaussian_lfo <- function(
     targets = targets,
     patient_id = patient_id
   )
-  results <- map_lfo_configurations(specifications, context, workers)
-  candidates <- data.table::rbindlist(lapply(results, `[[`, "specification"))
-  diagnostics <- data.table::rbindlist(
-    lapply(results, `[[`, "diagnostics"),
-    fill = TRUE
+  prefixes <- lfo_prefix_manifest(
+    index,
+    vapply(stages, `[[`, numeric(1), "number")
   )
-  # Keep the prior stage-major diagnostic order irrespective of scheduling.
-  diagnostics <- diagnostics[
-    order(
-      diagnostics$stage,
-      match(diagnostics$model, specifications$model)
-    ),
-  ]
-  summaries <- c(
-    baselines,
-    stats::setNames(lapply(results, `[[`, "scores"), candidates$model)
-  )
-  scored <- combine_lfo_scores(summaries, targets, candidates)
-  c(
-    scored,
-    list(
-      prefixes = lfo_prefix_manifest(
-        index,
-        vapply(stages, `[[`, numeric(1), "number")
-      ),
-      origins = cbind(evaluation$origins, lfo_stage = origin_stage),
-      diagnostics = diagnostics,
-      profiles = as.data.frame(candidates)[
-        candidates$transformation == "softplus",
-      ],
-      profile_grid = data.table::rbindlist(lapply(results, `[[`, "grid")),
-      calibration = data.table::rbindlist(lapply(references, function(stage) {
-        data.table::rbindlist(lapply(stage, `[[`, "calibration"))
-      }))
-    )
+  list(
+    context = context,
+    baselines = baselines,
+    prefixes = prefixes,
+    origins = cbind(evaluation$origins, lfo_stage = origin_stage),
+    calibration = data.table::rbindlist(lapply(references, function(stage) {
+      data.table::rbindlist(lapply(stage, `[[`, "calibration"))
+    })),
+    index = index
   )
 }
 

@@ -1,7 +1,12 @@
-map_lfo_configurations <- function(specifications, context, workers) {
+map_lfo_configurations <- function(
+  specifications,
+  context,
+  workers,
+  evaluator = "evaluate_lfo_configuration"
+) {
   jobs <- lapply(seq_len(nrow(specifications)), function(i) specifications[i, ])
   if (workers == 1L) {
-    return(lapply(jobs, evaluate_lfo_configuration, context = context))
+    return(lapply(jobs, get(evaluator, mode = "function"), context = context))
   }
   if (!requireNamespace("mirai", quietly = TRUE)) {
     stop("Parallel LFO requires mirai. Restore the project dependencies.")
@@ -32,6 +37,7 @@ map_lfo_configurations <- function(specifications, context, workers) {
     project = project,
     lib_paths = lib_paths,
     shared_context = context,
+    configuration_evaluator = evaluator,
     .min = workers,
     .compute = compute
   )
@@ -40,7 +46,12 @@ map_lfo_configurations <- function(specifications, context, workers) {
     jobs,
     function(specification) {
       context <- get("shared_context", envir = globalenv(), inherits = FALSE)
-      utils::getFromNamespace("evaluate_lfo_configuration", "cgmforecast")(
+      name <- get(
+        "configuration_evaluator",
+        envir = globalenv(),
+        inherits = FALSE
+      )
+      utils::getFromNamespace(name, "cgmforecast")(
         specification,
         context
       )

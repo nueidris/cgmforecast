@@ -33,7 +33,12 @@ prepare_lfo_candidates <- function(
   candidates
 }
 
-profile_lfo_candidate <- function(specification, design, bounds) {
+profile_lfo_candidate <- function(
+  specification,
+  design,
+  bounds,
+  profile_candidate = NULL
+) {
   if (specification$transformation != "softplus") {
     return(list(specification = specification, grid = NULL))
   }
@@ -41,14 +46,18 @@ profile_lfo_candidate <- function(specification, design, bounds) {
   if (!any(initial)) {
     stop("Softplus scale profiling requires initial conditional transitions.")
   }
-  profile <- profile_softplus_ar(
-    design$response[initial],
-    design$lags[initial, seq_len(specification$order), drop = FALSE],
-    xreg = if (specification$bolus_spline) {
-      design$xreg[initial, , drop = FALSE]
-    },
-    bounds = bounds
-  )
+  profile <- if (!is.null(profile_candidate)) {
+    profile_candidate(initial)
+  } else {
+    profile_softplus_ar(
+      design$response[initial],
+      design$lags[initial, seq_len(specification$order), drop = FALSE],
+      xreg = if (specification$bolus_spline) {
+        design$xreg[initial, , drop = FALSE]
+      },
+      bounds = bounds
+    )
+  }
   specification$scale <- profile$scale
   specification$scale_lower <- profile$bounds[1L]
   specification$scale_upper <- profile$bounds[2L]
