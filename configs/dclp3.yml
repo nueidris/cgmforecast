@@ -1,0 +1,3 @@
+source_file: ../data/raw/DCLP3 Public Dataset - Release 3 - 2022-08-04.zip
+source_sha256: 6dbe8580fe38612622f0ebf5da58fed04b4ed556d1e06bf3a67813791222f5dc
+output_dir: outputs/dclp3

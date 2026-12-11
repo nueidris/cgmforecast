@@ -16,19 +16,23 @@ calibration, score aggregation, and generic ARX interface are operational.
 Classical log and softplus AR now run on the same synthetic validation fixture.
 The AZT1D training crosswalk verified release-value preservation against its
 Mendeley v1 archive, and subsequent forensic inspection formally left **AZT1D
-uncertified for paired AR/X** (see [source-crosswalk.md](source-crosswalk.md)).
-The public **ReplaceBG** and **DCLP3** releases and clinical protocols are now
-staged locally in `../data/raw/` (outside version control) as the active
-crosswalk candidates. The [third session](session_03.md) records the
-transformation benchmark and AZT1D crosswalk results; the
-[second session](session_02.md) records the untransformed AR benchmark.
+uncertified for paired AR/X**. Both staged public Jaeb releases — **ReplaceBG**
+(`audit_replacebg()`) and **DCLP3** (`audit_dclp3()`) — have now passed
+fixture-tested training-only crosswalks, certifying **`270` subjects** and
+**`137.49` patient-years** (`96.23` PY open-loop SAP in ReplaceBG + `41.26` PY
+Control-IQ AID in DCLP3; `97.99–108.26` continuous paired-origin PY for 3h–5h
+insulin windows; see [source-crosswalk.md](source-crosswalk.md)). The
+[third session](session_03.md) records the transformation benchmark and AZT1D
+crosswalk results; the [second session](session_02.md) records the
+untransformed AR benchmark.
 
 ## Classical AR/X milestones
 
-Items 3–6 have been verified on synthetic data. Items 1–2 remain open for
-the paired real-data cohort (AZT1D is formally uncertified for paired AR/X;
-staged ReplaceBG and DCLP3 releases in `../data/raw/` are the active Item 1
-targets). Items 7–8 are the next modeling milestones.
+Items 1 and 3–6 are verified (Item 1 certified on `ReplaceBG` and `DCLP3` in
+training; `AZT1D` formally uncertified for paired AR/X; Items 3–6 verified on
+synthetic fixtures). Item 2 (complete descriptive audit on eligible training
+trajectories) and Items 7–8 (rapid-acting kernel + ARX predictors + controlled
+real-data benchmark) are the next milestones.
 
 1. Reconcile a documented public release and the checksum manifest. Start with
    one source having named rapid-acting formulations and sensor and pump event

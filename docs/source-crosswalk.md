@@ -301,3 +301,103 @@ its own training-only crosswalk and fixture-tested adapter verifying native
 observations, participant/timestamp alignment, named rapid-acting formulation,
 extended-bolus timing, and interval-level recording coverage before fitting
 paired real-data AR/X models.
+
+## ReplaceBG and DCLP3 training crosswalk results (certified paired AR/X)
+
+Both staged releases were crosswalked against `train.parquet` (`is_test = FALSE`
+only) using `audit_replacebg()` (`configs/replacebg.yml`, `outputs/replacebg/`,
+15.6 s) and `audit_dclp3()` (`configs/dclp3.yml`, `outputs/dclp3/`, 9.1 s),
+after passing all 266 synthetic unit-test expectations.
+
+### Shared harmonization discovery
+
+Both sources map raw native timestamps to the **right endpoint** of their
+five-minute bin (`(floor(sec / 300) + 1) * 300`, i.e., half-open `[t-5m, t)`
+labeled at `t`), outperforming `ceiling`, `nearest`, `floor`, and `exact` on
+both alternating calendar-day panels. Across both training cohorts, there were
+**zero `different_value` rows and zero `no_source_record` rows**.
+
+### ReplaceBG (`Replace-BG Dataset.zip`, open-loop SAP)
+
+- **Linkage & native CGM (`HDeviceCGM.txt`, `RecordType = 'CGM'`, Day-0 anchor
+  `2015-01-01 00:00:00`):** Exact ID match for `188 / 188` training subjects.
+  Out of `11,549,365` non-null local CGM cells: `11,468,618` (`99.30%`) are
+  `matched_unique_cgm` (1-to-1 exact raw Dexcom G4 reading), `62,114` (`0.54%`)
+  are `boundary_clipped_39_401` (`39 -> 40`, `401 -> 400`), `18,297` (`0.16%`)
+  are `ambiguous_source_bin`, `336` are `multi_raw_equal_value`, and `0` are
+  `different_value` or `no_source_record`.
+- **Formulation (`HInsulin.txt`):** `174` training subjects are certified
+  single-analog rapid-acting pump users matching `train.parquet` (`101`
+  `Novolog (Aspart)`, `72` `Humalog (Lispro)`, `1` `Apidra (Glulisine)`), with
+  zero switching and zero concurrent non-pump injections. Fourteen subjects are
+  excluded (`6` missing local formulation despite single raw analog, `5`
+  multi-analog switchers, `3` concurrent `Lantus`/`Regular (R)` injection
+  records).
+- **Bolus conservation & interval-level coverage (`HDeviceBolus.txt` +
+  `HDeviceBasal.txt`):** Per-subject total bolus IU ratio `local / raw` has
+  p10 = `1.000`, median = `1.000`, p90 = `1.000`, median abs diff = `0.000 U`
+  (`182 / 188` within 2%). Documented extended-bolus `Duration` (ms for
+  Tidepool `square`/`dual/square`, min for Diasend `Combination` per
+  `ReadMe.rtf`) is uniformly distributed across `[start, start + Duration)` bins.
+  Among `10,732,273` unique-CGM zero-bolus ticks, `10,470,517` (`97.56%`) lie
+  inside positive-duration raw `HDeviceBasal.txt` delivery intervals **and**
+  have non-null local `basal`.
+- **Certified paired AR/X origins (`outputs/replacebg/replacebg_origins.csv`):**
+  - `paired_certified` (primary, incl. documented-duration extended boluses):
+    **`174` subjects**, **`10,123,025` ticks (`96.23` PY)** →
+    `8,724,058` origins (1h), **`7,682,410` (`73.03` PY)** (3h),
+    **`7,233,457` (`68.76` PY)** (4h), **`6,819,093` (`64.83` PY)** (5h).
+  - `paired_certified_no_ext` (normal-bolus-only sensitivity):
+    **`174` subjects**, **`9,952,645` ticks (`94.61` PY)** →
+    `7,231,135` (`68.74` PY) (3h), `6,743,487` (`64.11` PY) (4h),
+    `6,300,479` (`59.90` PY) (5h).
+
+### DCLP3 (`DCLP3 Public Dataset - Release 3 - 2022-08-04.zip`, Control-IQ AID)
+
+- **Linkage & native CGM (`Pump_CGMGlucoseValue.txt`, `dt_eff = coalesce(DataDtTm_adjusted, DataDtTm)`):**
+  Exact ID match for `101 / 101` training subjects (all in `CLC` arm). Using
+  `DataDtTm_adjusted` when present gained `+79,438` exact panel matches over raw
+  `DataDtTm`. Out of `4,835,303` non-null local CGM cells: `4,779,387`
+  (`98.84%`) are `matched_unique_cgm` (`HighLowIndicator = 0`), `21,638`
+  (`0.45%`) are `multi_raw_equal_value`, `19,912` (`0.41%`) are
+  `ambiguous_source_bin`, `11,815` (`0.24%`) are `matched_high_censored_400`
+  (`HLI = 1 -> 400`), `2,551` (`0.05%`) are `matched_low_censored_40`
+  (`HLI = 2 -> 40`), and `0` are `different_value` or `no_source_record`.
+- **Formulation (`Insulin_a.txt` + `PtRoster_a.txt` + Protocol v10.0):** `96`
+  training subjects are certified single-analog pump users (`57`
+  `Humalog (Lispro)`, `39` `Novolog (Aspart)`), with all pre-study MDI
+  injections stopped on or before `RandDt`. Five subjects are excluded (`2`
+  switched between Humalog and Novolog; `3` had post-randomization backup
+  injection stop dates).
+- **Bolus conservation, extended-bolus gap & telemetry coverage
+  (`Pump_BolusDelivered.txt` + `Pump_BasalRateChange.txt`):** Per-subject total
+  bolus IU ratio `local / raw` has p10 = `1.000`, median = `1.000`, p90 =
+  `1.000`, median abs diff = `0.0005 U` (`101 / 101` within 1%). Raw `Standard`
+  boluses match `170,212 / 173,540` (`98.08%`) bins 1-to-1 with `0` local zeros
+  on raw positive `Standard` boluses. Because `Pump_BolusDelivered.txt` omits
+  extended-bolus durations (and MetaboNet spread the `3,388` `Extended` boluses
+  backward across >24 five-minute bins), the primary certified tier
+  (`paired_certified_no_ext`) excludes ticks within `[-4h, 0]` of any raw
+  `Extended` bolus or with positive local bolus unexplained by a raw `Standard`
+  bolus. Among `4,578,620` unique-CGM zero-bolus ticks, `4,506,828` (`98.43%`)
+  lie inside active `Pump_BasalRateChange` telemetry (`<= 6h` inter-event gap)
+  and have non-null local `basal`. Note that DCLP3 `Standard` boluses combine
+  manual boluses and Control-IQ automated correction boluses.
+- **Certified paired AR/X origins (`outputs/dclp3/dclp3_origins.csv`):**
+  - `paired_certified_no_ext` (primary certified tier):
+    **`96` subjects**, **`4,339,900` ticks (`41.26` PY)** →
+    `3,964,425` origins (1h), **`3,705,740` (`35.23` PY)** (3h),
+    **`3,593,043` (`34.16` PY)** (4h), **`3,487,838` (`33.16` PY)** (5h).
+  - `paired_certified_incl_ext` (sensitivity including imputed extended spread):
+    **`96` subjects**, **`4,483,463` ticks (`42.62` PY)** →
+    `3,933,021` (`37.39` PY) (3h), `3,837,513` (`36.48` PY) (4h),
+    `3,748,515` (`35.63` PY) (5h).
+
+### Combined certified paired AR/X training cohort
+
+Combining `ReplaceBG` (`paired_certified`) and `DCLP3` (`paired_certified_no_ext`)
+yields **`270` certified training subjects** and **`14,462,925` certified ticks
+(`137.49` patient-years)**: **`11,388,150` paired origins (`108.26` PY)** at 3h
+insulin history, **`10,826,500` (`102.92` PY)** at 4h, and **`10,306,931`
+(`97.99` PY)** at 5h — naturally stratified into open-loop SAP (`ReplaceBG`,
+`96.23` PY) and Control-IQ AID (`DCLP3`, `41.26` PY).

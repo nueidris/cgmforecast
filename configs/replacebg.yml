@@ -1,0 +1,3 @@
+source_file: ../data/raw/Replace-BG Dataset.zip
+source_sha256: 6d4bb4e47e71fff72cd3eb94c5a5e60c9f32e066606bb3883821debf528dc004
+output_dir: outputs/replacebg

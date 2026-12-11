@@ -75,20 +75,23 @@ leave-future-out origins, and writes CSVs to `outputs/classical-smoke/`. The
 [source investigation](docs/source-crosswalk.md) records the remaining real
 data requirements.
 
-## AZT1D training crosswalk and transformation benchmark
+## Crosswalks and transformation benchmark
 
 ```sh
 Rscript scripts/audit-azt1d.R
+Rscript scripts/audit-replacebg.R
+Rscript scripts/audit-dclp3.R
 Rscript scripts/run-transformation-smoke.R
 ```
 
-The crosswalk verifies the archive from `configs/azt1d.yml` and reads the
-AZT1D portion of the official training file. Its aggregate outputs are in
-`outputs/azt1d/`. Following forensic inspection of the archive and bundled raw
-exports, **AZT1D is formally uncertified for paired AR/X**; public releases and
-clinical protocols for **ReplaceBG** and **DCLP3** are staged in `../data/raw/`
-as the next crosswalk targets (see [source-crosswalk.md](docs/source-crosswalk.md)).
-The separate synthetic benchmark compares identity, log,
-and softplus Gaussian AR fits and records the frozen softplus profiles.
-Its scores are in `outputs/transformation-smoke/` (documented in
+The AZT1D crosswalk verifies `configs/azt1d.yml` against `train.parquet`
+(`outputs/azt1d/`); following forensic inspection, **AZT1D is formally
+uncertified for paired AR/X**. The training-only **ReplaceBG**
+(`outputs/replacebg/`, `174` certified open-loop SAP subjects, `96.23` PY) and
+**DCLP3** (`outputs/dclp3/`, `96` certified Control-IQ AID subjects, `41.26` PY
+excluding unrecorded-duration extended boluses) crosswalks establish the
+certified paired AR/X training cohorts (see
+[source-crosswalk.md](docs/source-crosswalk.md)). The separate synthetic
+benchmark compares identity, log, and softplus Gaussian AR fits and records the
+frozen softplus profiles in `outputs/transformation-smoke/` (documented in
 [session 3](docs/session_03.md)).
