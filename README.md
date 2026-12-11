@@ -141,3 +141,8 @@ the classical ARMA/X pilot. It uses the frozen training cohort and writes
 outputs to `outputs/replacebg-arma/`. The
 [ARMA/X report](docs/replacebg-arma.md) records the conditional likelihood,
 innovation initialization and configurable search.
+
+Run `CGMFORECAST_WORKERS=4 Rscript scripts/run-replacebg-garma.R` for
+the classical [Gamma-GARMA/X pilot](docs/replacebg-garma.md). It uses the
+same frozen training cohort and writes validation scores and a simulation
+sensitivity comparison to `outputs/replacebg-garma/`.

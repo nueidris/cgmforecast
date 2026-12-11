@@ -376,7 +376,12 @@ summarize_lfo_forecast <- function(forecast, targets, patient_id) {
   result
 }
 
-combine_lfo_scores <- function(summaries, targets, specifications) {
+combine_lfo_scores <- function(
+  summaries,
+  targets,
+  specifications,
+  allow_missing_point = FALSE
+) {
   methods <- names(summaries)
   aggregated <- Filter(Negate(is.null), summaries)
   valid <- names(aggregated)
@@ -389,7 +394,11 @@ combine_lfo_scores <- function(summaries, targets, specifications) {
       seq_along(valid),
       function(i) {
         scores <- aggregated[[i]][[weight]]
-        relative <- compare_gaussian_scores(scores, reference)$horizons
+        relative <- compare_lfo_metrics(
+          scores,
+          reference,
+          allow_missing_point
+        )$horizons
         group <- specifications$transformation[match(
           valid[i],
           specifications$model

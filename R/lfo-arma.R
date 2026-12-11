@@ -40,29 +40,7 @@ evaluate_gaussian_arma_lfo <- function(
       x
     })
   )
-  context <- prepared$context
-  design <- context$design
-  context$segment <- cumsum(c(TRUE, diff(design$row) != 1L))
-  origin_rows <- prepared$index[
-    prepared$origins,
-    on = c("dataset", "participant_id", "timestamp"),
-    which = TRUE
-  ]
-  offsets <- seq_len(max(settings$ma_orders)) - 1L
-  # An origin without a usable fitted response has zero innovation prehistory.
-  context$innovation_rows <- matrix(
-    match(outer(origin_rows, offsets, "-"), design$row),
-    nrow = length(origin_rows)
-  )
-  for (j in seq_along(offsets)) {
-    contiguous <- context$innovation_rows[, 1L] -
-      context$innovation_rows[, j] ==
-      offsets[j]
-    context$innovation_rows[
-      which(is.na(contiguous) | !contiguous),
-      j
-    ] <- NA_integer_
-  }
+  context <- prepare_lfo_innovation_context(prepared, max(settings$ma_orders))
   context$profile_grid_size <- settings$profile_grid_size
   results <- map_lfo_configurations(
     specifications,
@@ -94,6 +72,33 @@ evaluate_gaussian_arma_lfo <- function(
       profile_grid = data.table::rbindlist(lapply(results, `[[`, "grid"))
     )
   )
+}
+
+prepare_lfo_innovation_context <- function(prepared, max_ma_order) {
+  context <- prepared$context
+  design <- context$design
+  context$segment <- cumsum(c(TRUE, diff(design$row) != 1L))
+  origin_rows <- prepared$index[
+    prepared$origins,
+    on = c("dataset", "participant_id", "timestamp"),
+    which = TRUE
+  ]
+  offsets <- seq_len(max_ma_order) - 1L
+  # An origin without a usable fitted response has zero innovation prehistory.
+  context$innovation_rows <- matrix(
+    match(outer(origin_rows, offsets, "-"), design$row),
+    nrow = length(origin_rows)
+  )
+  for (j in seq_along(offsets)) {
+    contiguous <- context$innovation_rows[, 1L] -
+      context$innovation_rows[, j] ==
+      offsets[j]
+    context$innovation_rows[
+      which(is.na(contiguous) | !contiguous),
+      j
+    ] <- NA_integer_
+  }
+  context
 }
 
 evaluate_lfo_arma_configuration <- function(specification, context) {

@@ -39,6 +39,9 @@ NLPD over identity in both families. Log scored worse.
 The [classical ARMA/X pilot](replacebg-arma.md) used the same frozen origins
 and evaluated 48 configurations. Its selected models had slightly higher
 micro NLPD than the corresponding AR/X representatives.
+The [Gamma-GARMA/X pilot](replacebg-garma.md) evaluated 22 configurations,
+including the Gamma-AR/X special cases. Its NLPD showed material
+Monte Carlo sensitivity between 512 and 2,048 paths.
 
 1. Reconcile a documented public release and the checksum manifest. Start with
    one source having named rapid-acting formulations and sensor and pump event
@@ -81,7 +84,7 @@ micro NLPD than the corresponding AR/X representatives.
 
 | Stage | Prerequisite and verification |
 | --- | --- |
-| Classical ARMA/X and Gamma-GARMA/X | Resolve the Gamma recursion, stability/invertibility parameterizations and segment initialization. Validate exact matching cases and full conditional likelihood. |
+| Classical ARMA/X and Gamma-GARMA/X | Baseline pilots are complete. Broader ARMA grids and higher-accuracy Gamma predictive density calculations remain open. |
 | Classical velocity-SETAR/X | Validate 192 distinct order triples with four reusable common-order fits, regime-specific ranks and recursive simulated switching. Benchmark Rao–Blackwellized NLPD precision. |
 | Conjugate Gaussian and softplus AR/X, SETAR/X | Verify Normal–Inverse-Gamma batch/sequential equivalence, moment conditions, and static draws held fixed along trajectories. |
 | PSIS and SMC | Benchmark only Gaussian AR(1–12) against the same conjugate posterior sequence. Compare predictive errors, diagnostics, runtime, memory and selection regret. |

@@ -108,6 +108,15 @@ gaussian_score_rows <- function(
 #'   participant-level scores. Raw PIT and bounds remain available in `scores`.
 #' @export
 aggregate_gaussian_scores <- function(scores, participant_id, horizon_steps) {
+  aggregate_lfo_metrics(scores, participant_id, horizon_steps)
+}
+
+aggregate_lfo_metrics <- function(
+  scores,
+  participant_id,
+  horizon_steps,
+  allow_missing_point = FALSE
+) {
   scores <- as.data.frame(scores)
   if (
     !nrow(scores) ||
@@ -137,10 +146,17 @@ aggregate_gaussian_scores <- function(scores, participant_id, horizon_steps) {
     "brier_high",
     grep("^(picp|mpiw)_", names(scores), value = TRUE)
   )
+  point <- c("me", "mae", "mse", "gmse")
+  required_finite <- if (allow_missing_point) {
+    setdiff(metrics, point)
+  } else {
+    metrics
+  }
   if (
     !all(metrics %in% names(scores)) ||
       any(!vapply(scores[metrics], is.numeric, logical(1))) ||
-      any(!is.finite(as.matrix(scores[metrics])))
+      any(!is.finite(as.matrix(scores[required_finite]))) ||
+      (allow_missing_point && any(is.infinite(as.matrix(scores[point]))))
   ) {
     stop("Scores must contain finite numeric forecast metrics.", call. = FALSE)
   }
@@ -181,19 +197,23 @@ utils::globalVariables(c(".SD", ".N"))
 #'   normalized. Matching observations must be verified by the caller.
 #' @export
 compare_gaussian_scores <- function(model, reference) {
+  compare_lfo_metrics(model, reference)
+}
+
+compare_lfo_metrics <- function(model, reference, allow_missing_point = FALSE) {
   metrics <- c("nlpd", "mae", "mse", "gmse")
-  check <- function(x) {
+  check <- function(x, required) {
     is.data.frame(x) &&
       all(c("horizon_steps", metrics) %in% names(x)) &&
       nrow(x) > 0 &&
       !anyNA(x$horizon_steps) &&
       !anyDuplicated(x$horizon_steps) &&
       all(vapply(x[c("horizon_steps", metrics)], is.numeric, logical(1))) &&
-      all(is.finite(as.matrix(x[c("horizon_steps", metrics)])))
+      all(is.finite(as.matrix(x[c("horizon_steps", required)])))
   }
   if (
-    !check(model) ||
-      !check(reference) ||
+    !check(model, if (allow_missing_point) "nlpd" else metrics) ||
+      !check(reference, metrics) ||
       !setequal(model$horizon_steps, reference$horizon_steps)
   ) {
     stop(

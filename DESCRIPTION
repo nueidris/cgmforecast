@@ -16,7 +16,8 @@ Imports:
     duckdb,
     splines,
     tools,
-    utils
+    utils,
+    withr
 Suggests:
     knitr,
     mirai (>= 2.7.4),
@@ -27,7 +28,6 @@ Suggests:
     roxygen2,
     targets,
     testthat (>= 3.0.0),
-    withr,
     yaml
 Config/testthat/edition: 3
 Roxygen: list(markdown = TRUE)
