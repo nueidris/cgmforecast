@@ -1,0 +1,16 @@
+.RData
+.Rhistory
+.Rproj.user/
+.Renviron
+.httr-oauth
+/*.Rcheck/
+/*.tar.gz
+/_targets/
+/.quarto/
+/artifacts/
+/outputs/
+/data/raw/
+*.parquet
+/reports/*.html
+/reports/*.pdf
+/reports/*_files/

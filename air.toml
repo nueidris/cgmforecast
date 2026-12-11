@@ -1,0 +1,4 @@
+[format]
+indent-width = 2
+line-width = 80
+exclude = ["renv/activate.R"]

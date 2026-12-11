@@ -1,0 +1,17 @@
+^\.Rprofile$
+^renv$
+^renv\.lock$
+^_targets\.R$
+^_targets$
+^configs$
+^docs$
+^AGENTS\.md$
+^air\.toml$
+^pipelines$
+^reports$
+^scripts$
+^data/raw$
+^artifacts$
+^outputs$
+^\.quarto$
+^\.github$

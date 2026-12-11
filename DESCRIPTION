@@ -1,0 +1,32 @@
+Package: cgmforecast
+Title: Reproducible Evaluation of Glucose Forecasts
+Version: 0.1.0
+Authors@R: person("Idris", "da Silva Santos", role = c("aut", "cre"),
+    email = "cgmforecast@example.invalid")
+Description: Audits continuous glucose monitoring datasets, prepares
+    temporally ordered features and outcomes, and evaluates glucose forecasts
+    with a reproducible analysis pipeline.
+License: file LICENSE
+Encoding: UTF-8
+Depends:
+    R (>= 4.3.0)
+Imports:
+    data.table,
+    DBI,
+    duckdb,
+    tools,
+    utils
+Suggests:
+    knitr,
+    pak,
+    pkgload,
+    renv,
+    rmarkdown,
+    roxygen2,
+    targets,
+    testthat (>= 3.0.0),
+    withr,
+    yaml
+Config/testthat/edition: 3
+Roxygen: list(markdown = TRUE)
+Config/roxygen2/version: 8.1.2

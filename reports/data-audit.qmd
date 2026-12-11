@@ -1,0 +1,142 @@
+---
+title: "Provisional MetaboNet cohort and intake audit"
+format:
+  html:
+    embed-resources: true
+    toc: true
+execute:
+  echo: false
+---
+
+This report reads the compact artifacts produced by the `sample_audit` target;
+it does not query individual records or fit a model. Rebuild the audit from the
+package root using `Rscript scripts/audit-data.R`, then run
+`quarto render reports/data-audit.qmd --to html`. Cohort and source decisions
+are provisional; consult the [source provenance review](../docs/provenance_review.md)
+for native-cadence and bolus evidence.
+See [the field dictionary](../docs/data_dictionary.md) for the source gate,
+license evidence, definitions and limitations.
+
+```{r}
+audit_dir <- path.expand(yaml::read_yaml("../configs/data.yml")$audit_dir)
+if (!grepl("^(/|[A-Za-z]:)", audit_dir)) {
+  audit_dir <- file.path("..", audit_dir)
+}
+read_audit <- function(name) {
+  read.csv(file.path(audit_dir, name), check.names = FALSE)
+}
+```
+
+## File intake
+
+```{r}
+knitr::kable(read_audit("files.csv"))
+```
+
+File hashes identify the local inputs. A blank release version indicates
+that the source release still needs verification. For excluded sources,
+the audit records only membership labels.
+
+## Allowed source inventory
+
+```{r}
+knitr::kable(read_audit("inventory.csv"))
+```
+
+Counts refer to rows and source-local IDs. The same person could appear in
+more than one study. The file-level `is_test` indicators are checked by counts.
+
+## Shared participants
+
+```{r}
+knitr::kable(read_audit("subject_overlap.csv"))
+```
+
+These are intersections of `(source_file, id)` keys. The official split may contain both
+known and new participants; see the [benchmark description](https://pmc.ncbi.nlm.nih.gov/articles/PMC13321326/).
+
+## Training-only availability
+
+```{r}
+knitr::kable(read_audit("training_summary.csv"))
+```
+
+Observed counts are non-NULL values, not evidence of valid measurements or
+complete event capture. Values in the test set were not summarized. Units
+and missingness semantics require source-level verification.
+
+## Recorded insulin formulations and delivery
+
+```{r}
+knitr::kable(read_audit("training_formulations.csv"))
+```
+
+These categories count rows and source-local participants; the same participant
+can appear in more than one category. They do not validate the semantics of
+formulation strings or the doses. Missing bolus records and recorded zeros must
+not automatically be treated as absence of insulin.
+
+## Partition timing for shared participants
+
+The following counts compare the last training timestamp to the first test
+timestamp within DuckDB at the stored timestamp precision, before aggregate
+results are transferred to R. Ties count as non-strict ordering. The flag check
+requires `subject_split_across_traintest` to be true on every row in both
+partitions for each shared key; false and NULL both fail that check. It does not
+validate flag values for participants present in only one partition.
+
+```{r}
+partition_path <- file.path(audit_dir, "partition_timing.csv")
+if (file.exists(partition_path)) {
+  knitr::kable(read_audit("partition_timing.csv"))
+} else {
+  cat("Partition timing output not yet generated.")
+}
+```
+
+## Provisional temporal audit and inclusion
+
+The following optional tables describe the harmonized grid, not verified native
+observations. Absence of a table means the corresponding target has not run.
+See the accompanying output files for the full gap and segment distributions.
+
+```{r, results="asis"}
+for (name in c("timeline_time.csv", "inclusion.csv")) {
+  cat("\n### ", name, "\n\n", sep = "")
+  path <- file.path(audit_dir, name)
+  if (file.exists(path)) {
+    print(knitr::kable(read_audit(name)))
+  } else {
+    cat("Not yet generated.\n")
+  }
+}
+```
+
+```{r, results="asis"}
+gaps_path <- file.path(audit_dir, "timeline_gaps.csv")
+if (file.exists(gaps_path)) {
+  gaps <- read_audit("timeline_gaps.csv")
+  gaps$interval_class <- ifelse(gaps$minutes == 5, "5 min",
+    ifelse(gaps$minutes > 5, ">5 min", "<5 min"))
+  gap_summary <- aggregate(occurrences ~ split + source_file + interval_class,
+    gaps, sum)
+  cat("\n### Timestamp interval counts\n\n")
+  print(knitr::kable(gap_summary))
+} else {
+  cat("Timestamp interval output not yet generated.\n")
+}
+segments_path <- file.path(audit_dir, "timeline_segments.csv")
+if (file.exists(segments_path)) {
+  segments <- read_audit("timeline_segments.csv")
+  segment_summary <- aggregate(segments ~ split + source_file, segments, sum)
+  names(segment_summary)[3] <- "total_segments"
+  cat("\n### Contiguous harmonized-grid segments\n\n")
+  print(knitr::kable(segment_summary))
+} else {
+  cat("Segment output not yet generated.\n")
+}
+```
+
+These interval and segment summaries describe timestamps in the harmonized
+table. Full distributions, definitions and exclusions are in the corresponding
+CSV outputs and timeline implementation; they do not establish native sampling.

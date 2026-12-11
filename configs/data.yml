@@ -1,0 +1,4 @@
+train_file: ../data/raw/train.parquet
+test_file: ../data/raw/test.parquet
+audit_dir: outputs/audit
+# DuckDB spill files are transient. Timeline products are aggregate only.

@@ -1,0 +1,4 @@
+# Fractions apply within each individual's official training trajectory.
+train_fraction: 0.75
+# Stride one is for synthetic verification. Choose real stride after benchmarking.
+stride_steps: 1

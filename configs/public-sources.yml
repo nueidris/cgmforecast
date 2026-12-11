@@ -1,0 +1,17 @@
+# Public-release labels in MetaboNet-Bench Table 3, plus SIESTA as listed
+# in MetaboNet's Creative Commons attribution. See docs/data_dictionary.md.
+allowed_sources:
+  - AZT1D
+  - BrisT1D
+  - CTR3
+  - DCLP3
+  - DCLP5
+  - Flair
+  - HUPA-UCM
+  - IOBP2
+  - Loop
+  - PEDAP
+  - ReplaceBG
+  - ShanghaiT1DM
+  - SIESTA
+  - T1D-UOM

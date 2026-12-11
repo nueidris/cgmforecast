@@ -1,0 +1,6 @@
+# Counts include the observation at the origin. This window is only a fixture.
+insulin_history_steps: 6
+ma_history_steps: 0
+n_participants: 2
+n_train: 144
+n_test: 72
