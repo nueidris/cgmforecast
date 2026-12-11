@@ -129,7 +129,13 @@ replacebg_pilot_fingerprint <- function(data) {
   unname(tools::md5sum(path))
 }
 
-run_replacebg_cadence <- function(frozen, settings, block_steps) {
+run_replacebg_cadence <- function(
+  frozen,
+  settings,
+  block_steps,
+  transformations = "identity",
+  workers = 1L
+) {
   timing <- system.time({
     result <- evaluate_gaussian_lfo(
       frozen$data,
@@ -137,7 +143,9 @@ run_replacebg_cadence <- function(frozen, settings, block_steps) {
       block_steps,
       settings$insulin_history_steps,
       settings$stride_steps,
-      bolus_spline = TRUE
+      transformations = transformations,
+      bolus_spline = TRUE,
+      workers = workers
     )
   })
   if (
@@ -150,10 +158,9 @@ run_replacebg_cadence <- function(frozen, settings, block_steps) {
   }
   diagnostics <- result$diagnostics
   if (
-    !all(
-      rowSums(table(diagnostics$stage, diagnostics$model)) ==
-        2L * length(settings$orders)
-    )
+    length(unique(diagnostics$model)) !=
+      2L * length(settings$orders) * length(transformations) ||
+      !all(table(diagnostics$stage, diagnostics$model) == 1L)
   ) {
     stop("A stage did not evaluate the full AR/X candidate grid.")
   }
@@ -192,7 +199,9 @@ run_replacebg_cadence <- function(frozen, settings, block_steps) {
     selection = result$selection,
     scores = result$horizon_scores,
     patient_scores = result$patient_scores,
-    diagnostics = diagnostics
+    diagnostics = diagnostics,
+    profiles = result$profiles,
+    profile_grid = result$profile_grid
   )
 }
 
@@ -209,12 +218,17 @@ prepare_replacebg_pilot <- function(source_path, train_path, sha256, settings) {
   frozen
 }
 
-run_replacebg_pilot <- function(frozen, settings, manifest_files) {
+run_replacebg_pilot <- function(
+  frozen,
+  settings,
+  manifest_files,
+  workers = 1L
+) {
   if (!all(file.exists(manifest_files))) {
     stop("Freeze the ReplaceBG pilot manifest before fitting.")
   }
   fits <- lapply(settings$block_steps, function(steps) {
-    run_replacebg_cadence(frozen, settings, steps)
+    run_replacebg_cadence(frozen, settings, steps, workers = workers)
   })
   combine <- function(name) {
     data.table::rbindlist(Map(

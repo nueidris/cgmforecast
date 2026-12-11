@@ -75,7 +75,8 @@ replacebg_replication_targets <- function() {
         stopifnot(all(file.exists(replacebg_replication_manifest)))
         run_replacebg_replication(
           replacebg_replication_frozen,
-          replacebg_replication_config
+          replacebg_replication_config,
+          replacebg_workers
         )
       }
     ),
@@ -84,6 +85,30 @@ replacebg_replication_targets <- function() {
       write_replacebg_tables(
         replacebg_replication_results,
         replacebg_replication_config$output_dir
+      ),
+      format = "file"
+    ),
+    targets::tar_target(
+      replacebg_workers,
+      replacebg_benchmark_workers(),
+      cue = targets::tar_cue(mode = "always")
+    ),
+    targets::tar_target(
+      replacebg_transformation_results,
+      run_replacebg_transformations(
+        replacebg_replication_frozen,
+        replacebg_replication_config,
+        replacebg_replication_manifest[
+          basename(replacebg_replication_manifest) == "cohort_manifest.csv"
+        ],
+        replacebg_workers
+      )
+    ),
+    targets::tar_target(
+      replacebg_transformation_artifacts,
+      write_replacebg_tables(
+        replacebg_transformation_results,
+        "outputs/replacebg-transformations"
       ),
       format = "file"
     )

@@ -33,7 +33,9 @@ training-cohort audit and a 24-participant paired identity-scale replication
 with a matched cadence subset. The micro and macro comparisons favor
 different families on the full sample. The 72-observation cadence remains
 the working choice. See the [cohort and replication report](replacebg-replication.md).
-Real-data log and softplus AR/X comparisons remain open.
+The [paired transformation comparison](replacebg-transformations.md)
+used the same frozen cohort and cadence. Softplus improved average micro
+NLPD over identity in both families. Log scored worse.
 
 1. Reconcile a documented public release and the checksum manifest. Start with
    one source having named rapid-acting formulations and sensor and pump event

@@ -123,3 +123,15 @@ For the larger training-only replication, run
 to freeze the cohort, and finally `Rscript scripts/run-replacebg-replication.R`.
 The [cohort and replication report](docs/replacebg-replication.md) records the
 eligibility and window rules, output locations, and 72-versus-18 cadence check.
+
+Run `Rscript scripts/run-replacebg-transformations.R` to compare identity,
+log and softplus AR and four-spline ARX on the frozen 24-participant cohort
+at the 72-observation cadence. The run writes candidate scores, profile
+likelihood diagnostics and the cohort fingerprint to
+`outputs/replacebg-transformations/`. See the
+[transformation report](docs/replacebg-transformations.md).
+
+Set `CGMFORECAST_WORKERS=4` before a ReplaceBG run to evaluate model
+configurations on four local mirai workers. The default is one worker.
+The [parallel benchmark instructions](docs/replacebg-parallel.md)
+show how to measure both configurations and verify score equality.

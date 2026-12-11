@@ -19,6 +19,7 @@ Imports:
     utils
 Suggests:
     knitr,
+    mirai (>= 2.7.4),
     pak,
     pkgload,
     renv,

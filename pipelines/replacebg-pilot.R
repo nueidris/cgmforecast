@@ -88,7 +88,8 @@ replacebg_pilot_targets <- function() {
       run_replacebg_pilot(
         replacebg_pilot_frozen,
         replacebg_pilot_config,
-        replacebg_pilot_manifest
+        replacebg_pilot_manifest,
+        replacebg_workers
       )
     ),
     targets::tar_target(

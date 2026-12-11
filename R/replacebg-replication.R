@@ -130,7 +130,7 @@ freeze_replacebg_replication <- function(
   list(full = full, sensitivity = sensitivity, manifest = manifest)
 }
 
-run_replacebg_replication <- function(frozen, settings) {
+run_replacebg_replication <- function(frozen, settings, workers = 1L) {
   jobs <- list(
     list(sample = "full", cadence = 72L),
     list(sample = "sensitivity", cadence = 72L),
@@ -138,7 +138,12 @@ run_replacebg_replication <- function(frozen, settings) {
   )
   runs <- lapply(jobs, function(job) {
     cohort <- frozen[[job$sample]]
-    result <- run_replacebg_cadence(cohort, settings, job$cadence)
+    result <- run_replacebg_cadence(
+      cohort,
+      settings,
+      job$cadence,
+      workers = workers
+    )
     first <- result$diagnostics$stage == min(result$diagnostics$stage)
     if (
       any(

@@ -12,7 +12,8 @@ evaluate_gaussian_lfo(
   stride_steps = 1L,
   transformations = "identity",
   softplus_bounds = NULL,
-  bolus_spline = FALSE
+  bolus_spline = FALSE,
+  workers = 1L
 )
 }
 \arguments{
@@ -35,8 +36,12 @@ training rows. All scores use the original glucose scale.}
 \item{softplus_bounds}{Optional positive lower and upper bounds for
 profiling the softplus scale on the initial prefix.}
 
-\item{bolus_spline}{Compare identity AR and ARX on the same training
-transitions and origins using four natural cubic lag basis columns.}
+\item{bolus_spline}{Compare AR and ARX on the same training transitions and
+  origins using four natural cubic lag basis columns. Profile softplus
+  separately for each order with and without these covariates.}
+
+\item{workers}{Positive number of local model-configuration workers. More
+  than one uses the optional mirai backend.}
 }
 \value{
 A list with horizon scores, aggregated selection scores, patient
