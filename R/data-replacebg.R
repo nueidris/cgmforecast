@@ -404,7 +404,8 @@ replacebg_run <- function(
   participant_ids = NULL,
   n_participants = 2L,
   extract = FALSE,
-  history_steps = 60L
+  history_steps = 60L,
+  cohort_audit = FALSE
 ) {
   paths <- c(source_path, train_path)
   if (any(!file.exists(paths))) {
@@ -580,6 +581,17 @@ replacebg_run <- function(
 
   alignment <- replacebg_alignment_scores(connection)
   replacebg_classify(connection)
+  if (cohort_audit) {
+    evidence <- replacebg_pump_coverage(connection)
+    replacebg_eligible_dose_view(connection)
+    return(summarize_replacebg_cohort(
+      connection,
+      output_dir,
+      paths,
+      sha256,
+      evidence
+    ))
+  }
   if (extract) {
     evidence <- replacebg_pump_coverage(connection)
     result <- replacebg_extract_eligible(

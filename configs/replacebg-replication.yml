@@ -1,0 +1,12 @@
+candidate_participants: 64
+participants: 24
+sensitivity_participants: 8
+window_days: 7
+min_initial_transitions: 200
+min_validation_origins: 72
+train_fraction: 0.75
+insulin_history_steps: 60
+stride_steps: 1
+block_steps: [72, 18]
+orders: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+output_dir: outputs/replacebg-replication

@@ -28,9 +28,12 @@ Exhaustive bolus capture remains unresolved in the public exports. See the
 
 ## Classical AR/X milestones
 
-Items 3–6 are verified on synthetic fixtures. The recorded-normal-bolus
-adapter and history count are implemented for ReplaceBG. The full descriptive
-audit in item 2 and broader development benchmark in item 8 remain open.
+Items 3–6 are verified on synthetic fixtures. ReplaceBG now has a descriptive
+training-cohort audit and a 24-participant paired identity-scale replication
+with a matched cadence subset. The micro and macro comparisons favor
+different families on the full sample. The 72-observation cadence remains
+the working choice. See the [cohort and replication report](replacebg-replication.md).
+Real-data log and softplus AR/X comparisons remain open.
 
 1. Reconcile a documented public release and the checksum manifest. Start with
    one source having named rapid-acting formulations and sensor and pump event

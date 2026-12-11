@@ -116,3 +116,10 @@ The pilot uses audited recorded normal boluses and the official training
 file. See the [ReplaceBG pilot report](docs/replacebg-pilot.md) for the dose
 definition, LFO schedule and results. Aggregate tables are generated under
 `outputs/replacebg-pilot/`.
+
+For the larger training-only replication, run
+`Rscript scripts/audit-replacebg-cohort.R`, then
+`Rscript -e 'targets::tar_make(names = "replacebg_replication_manifest")'`
+to freeze the cohort, and finally `Rscript scripts/run-replacebg-replication.R`.
+The [cohort and replication report](docs/replacebg-replication.md) records the
+eligibility and window rules, output locations, and 72-versus-18 cadence check.

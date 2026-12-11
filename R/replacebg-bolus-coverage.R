@@ -100,12 +100,7 @@ replacebg_pump_coverage <- function(connection) {
   list(bolus_full_bin = dose, origins_full_bin = origins)
 }
 
-# Select complete eligible trajectories without creating individual-level files.
-replacebg_extract_eligible <- function(
-  connection,
-  participant_ids,
-  n_participants
-) {
+replacebg_eligible_dose_view <- function(connection) {
   DBI::dbExecute(
     connection,
     "
@@ -117,6 +112,15 @@ replacebg_extract_eligible <- function(
       AND full_pump_basal_bin AND local_basal IS NOT NULL
     "
   )
+}
+
+# Select complete eligible trajectories without creating individual-level files.
+replacebg_extract_eligible <- function(
+  connection,
+  participant_ids,
+  n_participants
+) {
+  replacebg_eligible_dose_view(connection)
   available <- DBI::dbGetQuery(
     connection,
     "SELECT DISTINCT id FROM eligible_pump_bins ORDER BY id"

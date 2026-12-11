@@ -81,3 +81,15 @@ comparison uses blocks of 18, 36 and 72 validation observations per
 participant and a common one-step forecast-origin stride. The fixed
 five-hour history and micro NLPD selection are pilot settings. See the
 [pilot report](replacebg-pilot.md) for the exact screen and findings.
+
+## Larger ReplaceBG replication
+
+Preserve the pilot’s model specification and evaluate a separate training
+cohort of 24 participants with two separated seven-day windows each. Use
+one chronological 75% split per participant across their selected windows
+and a common five-minute stride. Freeze the full cohort and the evenly
+spaced eight-participant sensitivity subset before fitting. The full run
+refits every 72 eligible glucose observations per participant. The
+sensitivity subset uses both 72 and 18 with identical origins. Use micro
+NLPD for selection and report macro and within-run participant scores.
+See the [cohort and replication report](replacebg-replication.md).

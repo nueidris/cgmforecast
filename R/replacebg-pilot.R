@@ -191,6 +191,7 @@ run_replacebg_cadence <- function(frozen, settings, block_steps) {
     timing = measures,
     selection = result$selection,
     scores = result$horizon_scores,
+    patient_scores = result$patient_scores,
     diagnostics = diagnostics
   )
 }

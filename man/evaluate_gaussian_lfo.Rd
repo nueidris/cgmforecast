@@ -39,8 +39,9 @@ profiling the softplus scale on the initial prefix.}
 transitions and origins using four natural cubic lag basis columns.}
 }
 \value{
-A list with horizon scores, aggregated selection scores, individual
-prefix cutoffs, tested origins, baseline calibration and fit diagnostics. A candidate
+A list with horizon scores, aggregated selection scores, patient
+  scores keyed by within-run integer identifiers, individual prefix cutoffs,
+  tested origins, baseline calibration and fit diagnostics. A candidate
 failing at any evaluated stage is ineligible for the comparison.
 }
 \description{

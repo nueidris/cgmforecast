@@ -232,6 +232,22 @@ test_that("audit_replacebg rejects test rows and checksum mismatches and writes 
   expect_true(all(selected$rapid_insulin_provenance == "recorded"))
   expect_equal(attr(selected, "audit")$origins_full_bin$ticks, 30)
   expect_equal(nrow(attr(selected, "audit")$files), 2L)
+  cohort_files <- replacebg_run(
+    zip_path,
+    pq_path,
+    output_dir = file.path(td, "cohort"),
+    cohort_audit = TRUE
+  )
+  expect_true(all(file.exists(cohort_files)))
+  cohort_flow <- utils::read.csv(file.path(td, "cohort", "flow.csv"))
+  expect_equal(
+    cohort_flow$rows[cohort_flow$stage == "04_verified_formulation"],
+    30L
+  )
+  expect_equal(
+    cohort_flow$rows[cohort_flow$stage == "06_origin_5h_history_60min_targets"],
+    0L
+  )
   expect_equal(nrow(extract_replacebg_training(zip_path, pq_path, "10")), 30L)
   expect_error(
     extract_replacebg_training(zip_path, pq_path, "11"),

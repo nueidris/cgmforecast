@@ -15,8 +15,9 @@
 #'   profiling the softplus scale on the initial prefix.
 #' @param bolus_spline Compare identity AR and ARX on the same training
 #'   transitions and origins using four natural cubic lag basis columns.
-#' @return A list with horizon scores, aggregated selection scores, individual
-#'   prefix cutoffs, tested origins, baseline calibration and fit diagnostics. A candidate
+#' @return A list with horizon scores, aggregated selection scores, patient
+#'   scores keyed by within-run integer identifiers, individual prefix cutoffs,
+#'   tested origins, baseline calibration and fit diagnostics. A candidate
 #'   failing at any evaluated stage is ineligible for the comparison.
 #' @export
 evaluate_gaussian_lfo <- function(
@@ -398,6 +399,12 @@ score_lfo_predictions <- function(
   }))
   list(
     horizon_scores = data.table::rbindlist(horizons),
+    patient_scores = data.table::rbindlist(lapply(
+      seq_along(valid),
+      function(i) {
+        cbind(model = valid[i], aggregated[[i]]$patient)
+      }
+    )),
     selection = selection,
     selected_order = if (nrow(best)) best$order else NA_integer_,
     selected_model = if (nrow(best)) best$model else NA_character_,
