@@ -1,0 +1,8 @@
+simulation_seed: 20261212
+n_participants: 10
+n_train: 360
+n_test: 36
+orders: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+block_steps: 18
+# Null uses an interval based on the initial response median.
+softplus_bounds: null

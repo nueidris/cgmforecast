@@ -1,0 +1,3 @@
+source_file: ../data/raw/AZT1D 2025.zip
+source_sha256: 2c6b4183fdc729c708c1b3230ab1988d2c9006dd35729537f2de07f649f0d113
+output_dir: outputs/azt1d

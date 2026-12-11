@@ -28,9 +28,12 @@ glucose_mse <- function(observed, predicted) {
   ) {
     stop("Supply nonempty, equally sized, finite numeric vectors.")
   }
-  error <- predicted - observed
+  mean(glucose_squared_error(observed, predicted - observed))
+}
+
+glucose_squared_error <- function(observed, error) {
   low <- glucose_transition(85 - observed, 30) * glucose_transition(error, 10)
   high <- glucose_transition(observed - 155, 100) *
     glucose_transition(-error, 20)
-  mean((1 + 1.5 * low + high) * error^2)
+  (1 + 1.5 * low + high) * error^2
 }
