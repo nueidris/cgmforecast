@@ -45,33 +45,16 @@ smc_systematic_resample <- function(weights, seed = NULL) {
       any(weights < 0) ||
       sum(weights) <= 0
   ) {
-    stop(
-      "weights must be a nonempty nonnegative finite vector with positive sum.",
-      call. = FALSE
+    cli::cli_abort(
+      "{.arg weights} must be a nonempty nonnegative finite vector with positive sum."
     )
   }
   S <- length(weights)
   w <- as.numeric(weights) / sum(weights)
   cdf <- cumsum(w)
   cdf[S] <- 1
-  if (!is.null(seed)) {
-    if (
-      !is.numeric(seed) ||
-        length(seed) != 1L ||
-        !is.finite(seed) ||
-        seed != floor(seed) ||
-        abs(seed) > .Machine$integer.max
-    ) {
-      stop("seed must be NULL or a finite integer.", call. = FALSE)
-    }
-    withr::local_seed(
-      seed,
-      .rng_kind = "L'Ecuyer-CMRG",
-      .rng_normal_kind = "Inversion",
-      .rng_sample_kind = "Rejection"
-    )
-  }
-  u0 <- stats::runif(1L, min = 0, max = 1 / S)
+  seed <- check_seed(seed)
+  u0 <- with_local_rng(seed, stats::runif(1L, min = 0, max = 1 / S))
   u <- u0 + (seq_len(S) - 1L) / S
   findInterval(u, cdf, left.open = TRUE) + 1L
 }
@@ -85,10 +68,11 @@ smc_systematic_resample <- function(weights, seed = NULL) {
 #' @export
 smc_init <- function(posterior, n_particles, seed = NULL) {
   if (!inherits(posterior, "nig_posterior") || !isTRUE(posterior$eligible)) {
-    stop("posterior must be an eligible nig_posterior object.", call. = FALSE)
+    cli::cli_abort(
+      "{.arg posterior} must be an eligible {.cls nig_posterior} object."
+    )
   }
-  check_step_count(n_particles, "n_particles", 1L)
-  S <- as.integer(n_particles)
+  S <- check_step_count(n_particles, "n_particles", 1L)
   draws <- draw_nig_posterior(posterior, nsim = S, seed = seed)
   structure(
     list(
@@ -173,24 +157,16 @@ smc_rejuvenate_mh <- function(
   particle_chunk = 256L
 ) {
   t_start <- proc.time()[["elapsed"]]
-  check_step_count(n_mh_steps, "n_mh_steps", 1L)
-  n_mh_steps <- as.integer(n_mh_steps)
+  n_mh_steps <- check_step_count(n_mh_steps, "n_mh_steps", 1L)
   S <- nrow(beta)
   d <- ncol(beta)
   p_dim <- d + 1L
-  if (is.null(proposal_scale)) {
-    proposal_scale <- 2.38 / sqrt(p_dim)
-  } else if (
-    !is.numeric(proposal_scale) ||
-      length(proposal_scale) != 1L ||
-      !is.finite(proposal_scale) ||
-      proposal_scale <= 0
-  ) {
-    stop(
-      "proposal_scale must be NULL or a positive finite scalar.",
-      call. = FALSE
-    )
+  proposal_scale <- if (is.null(proposal_scale)) {
+    2.38 / sqrt(p_dim)
+  } else {
+    check_positive_scalar(proposal_scale)
   }
+  seed <- check_seed(seed)
 
   w <- as.numeric(weights) / sum(weights)
   tau_pre <- log(sigma2)
@@ -210,79 +186,64 @@ smc_rejuvenate_mh <- function(
     error = function(e) diag(sqrt(diag_scale), nrow = p_dim, ncol = p_dim)
   )
 
-  if (!is.null(seed)) {
-    if (
-      !is.numeric(seed) ||
-        length(seed) != 1L ||
-        !is.finite(seed) ||
-        seed != floor(seed) ||
-        abs(seed) > .Machine$integer.max
-    ) {
-      stop("seed must be NULL or a finite integer.", call. = FALSE)
-    }
-    withr::local_seed(
-      seed,
-      .rng_kind = "L'Ecuyer-CMRG",
-      .rng_normal_kind = "Inversion",
-      .rng_sample_kind = "Rejection"
-    )
-  }
+  with_local_rng(seed, {
+    idx <- smc_systematic_resample(w, seed = NULL)
+    beta_cur <- beta[idx, , drop = FALSE]
+    tau_cur <- tau_pre[idx]
 
-  idx <- smc_systematic_resample(w, seed = NULL)
-  beta_cur <- beta[idx, , drop = FALSE]
-  tau_cur <- tau_pre[idx]
-
-  # Evaluate current full-history log-posterior only once per unique index.
-  u_idx <- unique(idx)
-  map_u <- match(idx, u_idx)
-  n_hist <- length(response_hist)
-  t_ll <- proc.time()[["elapsed"]]
-  ll_unique <- gaussian_ar_loglik_rows(
-    response = response_hist,
-    lags = lags_hist,
-    beta = beta[u_idx, , drop = FALSE],
-    sigma2 = sigma2[u_idx],
-    row_chunk = row_chunk,
-    particle_chunk = particle_chunk
-  )
-  ll_seconds <- proc.time()[["elapsed"]] - t_ll
-  ll_evals <- as.double(length(u_idx)) * as.double(n_hist)
-
-  ll_cur <- ll_unique[map_u]
-  lp_cur <- nig_log_prior_unconstrained(beta_cur, tau_cur, prior)
-  log_post_cur <- ll_cur + lp_cur
-
-  step_mat <- proposal_scale * chol_prop
-  total_accepts <- 0
-  for (step in seq_len(n_mh_steps)) {
-    z <- matrix(stats::rnorm(S * p_dim), nrow = S, ncol = p_dim)
-    prop <- cbind(beta_cur, tau_cur) + z %*% step_mat
-    beta_prop <- prop[, seq_len(d), drop = FALSE]
-    tau_prop <- prop[, p_dim]
-    lp_prop <- nig_log_prior_unconstrained(beta_prop, tau_prop, prior)
-
-    t_step_ll <- proc.time()[["elapsed"]]
-    ll_prop <- gaussian_ar_loglik_rows(
+    # Evaluate current full-history log-posterior only once per unique index.
+    u_idx <- unique(idx)
+    map_u <- match(idx, u_idx)
+    n_hist <- length(response_hist)
+    t_ll <- proc.time()[["elapsed"]]
+    ll_unique <- gaussian_ar_loglik_rows(
       response = response_hist,
       lags = lags_hist,
-      beta = beta_prop,
-      sigma2 = exp(tau_prop),
+      beta = beta[u_idx, , drop = FALSE],
+      sigma2 = sigma2[u_idx],
       row_chunk = row_chunk,
       particle_chunk = particle_chunk
     )
-    ll_seconds <- ll_seconds + (proc.time()[["elapsed"]] - t_step_ll)
-    ll_evals <- ll_evals + as.double(S) * as.double(n_hist)
+    ll_seconds <- proc.time()[["elapsed"]] - t_ll
+    ll_evals <- as.double(length(u_idx)) * as.double(n_hist)
 
-    log_post_prop <- ll_prop + lp_prop
-    log_u <- log(stats::runif(S))
-    acc <- is.finite(log_post_prop) & (log_u < (log_post_prop - log_post_cur))
-    if (any(acc)) {
-      beta_cur[acc, ] <- beta_prop[acc, , drop = FALSE]
-      tau_cur[acc] <- tau_prop[acc]
-      log_post_cur[acc] <- log_post_prop[acc]
-      total_accepts <- total_accepts + sum(acc)
+    ll_cur <- ll_unique[map_u]
+    lp_cur <- nig_log_prior_unconstrained(beta_cur, tau_cur, prior)
+    log_post_cur <- ll_cur + lp_cur
+
+    step_mat <- proposal_scale * chol_prop
+    total_accepts <- 0
+    for (step in seq_len(n_mh_steps)) {
+      z <- matrix(stats::rnorm(S * p_dim), nrow = S, ncol = p_dim)
+      prop <- cbind(beta_cur, tau_cur) + z %*% step_mat
+      beta_prop <- prop[, seq_len(d), drop = FALSE]
+      tau_prop <- prop[, p_dim]
+      lp_prop <- nig_log_prior_unconstrained(beta_prop, tau_prop, prior)
+
+      t_step_ll <- proc.time()[["elapsed"]]
+      ll_prop <- gaussian_ar_loglik_rows(
+        response = response_hist,
+        lags = lags_hist,
+        beta = beta_prop,
+        sigma2 = exp(tau_prop),
+        row_chunk = row_chunk,
+        particle_chunk = particle_chunk
+      )
+      ll_seconds <- ll_seconds + (proc.time()[["elapsed"]] - t_step_ll)
+      ll_evals <- ll_evals + as.double(S) * as.double(n_hist)
+
+      log_post_prop <- ll_prop + lp_prop
+      log_u <- log(stats::runif(S))
+      acc <- is.finite(log_post_prop) &
+        (log_u < (log_post_prop - log_post_cur))
+      if (any(acc)) {
+        beta_cur[acc, ] <- beta_prop[acc, , drop = FALSE]
+        tau_cur[acc] <- tau_prop[acc]
+        log_post_cur[acc] <- log_post_prop[acc]
+        total_accepts <- total_accepts + sum(acc)
+      }
     }
-  }
+  })
 
   colnames(beta_cur) <- colnames(beta)
   s2_cur <- exp(tau_cur)
@@ -338,18 +299,10 @@ smc_update_stage <- function(
   particle_chunk = 256L
 ) {
   if (!inherits(state, "smc_ibis_state")) {
-    stop("state must be an smc_ibis_state object.", call. = FALSE)
+    cli::cli_abort("{.arg state} must be an {.cls smc_ibis_state} object.")
   }
-  rejuvenation <- match.arg(rejuvenation)
-  if (
-    !is.numeric(ess_fraction) ||
-      length(ess_fraction) != 1L ||
-      !is.finite(ess_fraction) ||
-      ess_fraction <= 0 ||
-      ess_fraction > 1
-  ) {
-    stop("ess_fraction must be in (0, 1].", call. = FALSE)
-  }
+  rejuvenation <- rlang::arg_match(rejuvenation, c("conjugate", "mh"))
+  ess_fraction <- check_probability_scalar(ess_fraction, closed_right = TRUE)
 
   t0 <- proc.time()[["elapsed"]]
   ll_new <- gaussian_ar_loglik_rows(

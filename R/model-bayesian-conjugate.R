@@ -54,9 +54,7 @@ nig_prior <- function(
   )
 
   check_pos_scalar <- function(x, label) {
-    if (!is.numeric(x) || length(x) != 1L || !is.finite(x) || x <= 0) {
-      stop(label, " must be a positive finite scalar.", call. = FALSE)
-    }
+    check_positive_scalar(x, arg = label)
   }
   check_pos_scalar(a0, "a0")
   check_pos_scalar(b0, "b0")
@@ -136,17 +134,7 @@ nig_posterior_from_stats <- function(
   scale = NULL,
   log_jacobian = 0
 ) {
-  if (
-    is.character(transformation) &&
-      length(transformation) == 1L &&
-      identical(transformation, "log")
-  ) {
-    stop(
-      "Log-Gaussian Bayesian inference is excluded by experimental protocol.",
-      call. = FALSE
-    )
-  }
-  transformation <- match.arg(transformation)
+  transformation <- check_bayesian_transformation(transformation)
   check_glucose_scale(transformation, scale)
   if (
     !is.numeric(log_jacobian) ||
@@ -302,17 +290,7 @@ fit_nig_ar <- function(
   transformation = c("identity", "softplus"),
   scale = NULL
 ) {
-  if (
-    is.character(transformation) &&
-      length(transformation) == 1L &&
-      identical(transformation, "log")
-  ) {
-    stop(
-      "Log-Gaussian Bayesian inference is excluded by experimental protocol.",
-      call. = FALSE
-    )
-  }
-  transformation <- match.arg(transformation)
+  transformation <- check_bayesian_transformation(transformation)
   check_glucose_scale(transformation, scale)
   if (!is.numeric(response) || !length(response) || any(!is.finite(response))) {
     stop("response must be a nonempty finite numeric vector.", call. = FALSE)
@@ -390,17 +368,7 @@ fit_nig_velocity_setar <- function(
   transformation = c("identity", "softplus"),
   scale = NULL
 ) {
-  if (
-    is.character(transformation) &&
-      length(transformation) == 1L &&
-      identical(transformation, "log")
-  ) {
-    stop(
-      "Log-Gaussian Bayesian inference is excluded by experimental protocol.",
-      call. = FALSE
-    )
-  }
-  transformation <- match.arg(transformation)
+  transformation <- check_bayesian_transformation(transformation)
   validated <- validate_setar_inputs(
     response = response,
     lags = lags,
@@ -529,32 +497,18 @@ draw_nig_posterior <- function(posterior, nsim, seed = NULL) {
       call. = FALSE
     )
   }
-  check_step_count(nsim, "nsim", 1L)
-  nsim <- as.integer(nsim)
-  if (!is.null(seed)) {
-    if (
-      !is.numeric(seed) ||
-        length(seed) != 1L ||
-        !is.finite(seed) ||
-        seed != floor(seed) ||
-        abs(seed) > .Machine$integer.max
-    ) {
-      stop("seed must be NULL or a finite integer.", call. = FALSE)
-    }
-    withr::local_seed(
-      seed,
-      .rng_kind = "L'Ecuyer-CMRG",
-      .rng_normal_kind = "Inversion",
-      .rng_sample_kind = "Rejection"
-    )
-  }
+  nsim <- check_step_count(nsim, "nsim", 1L)
+  seed <- check_seed(seed)
   # Generate all d + 1 uniforms per draw row-by-row so larger nsim strictly
   # nests both sigma2 and beta of smaller nsim draws bit-for-bit.
-  u_all <- matrix(
-    stats::runif(nsim * (d + 1L)),
-    nrow = nsim,
-    ncol = d + 1L,
-    byrow = TRUE
+  u_all <- with_local_rng(
+    seed,
+    matrix(
+      stats::runif(nsim * (d + 1L)),
+      nrow = nsim,
+      ncol = d + 1L,
+      byrow = TRUE
+    )
   )
   sigma2 <- 1 / stats::qgamma(u_all[, 1L], shape = a, rate = b)
   sigma <- sqrt(sigma2)
@@ -642,17 +596,7 @@ predict_nig_onestep <- function(
     trans <- posterior$transformation
     sc <- posterior$scale
   } else if (inherits(posterior, "nig_prior")) {
-    if (
-      is.character(transformation) &&
-        length(transformation) == 1L &&
-        identical(transformation, "log")
-    ) {
-      stop(
-        "Log-Gaussian Bayesian inference is excluded by experimental protocol.",
-        call. = FALSE
-      )
-    }
-    trans <- match.arg(transformation)
+    trans <- check_bayesian_transformation(transformation)
     check_glucose_scale(trans, scale)
     m <- posterior$m0
     R <- posterior$R0

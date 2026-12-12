@@ -38,10 +38,10 @@ process_tree_memory <- function(root_pid) {
   if (!length(parts)) {
     return(list(rss_gib = NA_real_, daemon_count = 0L))
   }
-  pid <- as.integer(vapply(parts, `[`, character(1), 2L))
-  ppid <- as.integer(vapply(parts, `[`, character(1), 3L))
-  rss <- as.numeric(vapply(parts, `[`, character(1), 4L))
-  args <- vapply(parts, `[`, character(1), 5L)
+  pid <- purrr::map_int(parts, \(x) as.integer(x[2L]))
+  ppid <- purrr::map_int(parts, \(x) as.integer(x[3L]))
+  rss <- purrr::map_dbl(parts, \(x) as.numeric(x[4L]))
+  args <- purrr::map_chr(parts, \(x) x[5L])
 
   keep <- integer()
   frontier <- as.integer(root_pid)
@@ -107,6 +107,10 @@ for (i in seq_along(worker_grid)) {
     args = c(runner_script, bundle_file, as.character(w), trial_out),
     stdout = "|",
     stderr = "|"
+  )
+  on.exit(
+    if (proc$is_alive()) suppressWarnings(proc$kill()),
+    add = TRUE
   )
   peak_tree_rss <- 0
   peak_daemon_count <- 0L

@@ -82,7 +82,7 @@ dclp3_classify_formulations <- function(insulin_df, roster_df, train_ids_df) {
     )
   })
   agg <- if (length(agg_rows)) {
-    do.call(rbind, agg_rows)
+    as.data.frame(data.table::rbindlist(agg_rows))
   } else {
     data.frame(
       id = character(),

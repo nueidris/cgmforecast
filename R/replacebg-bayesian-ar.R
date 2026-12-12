@@ -6,20 +6,13 @@ run_replacebg_bayesian_ar <- function(
   workers = 1L,
   models = NULL
 ) {
-  reference <- utils::read.csv(manifest)
-  reference <- reference[reference$sample == "full", ]
-  cohort <- frozen$full
-  hash <- replacebg_pilot_fingerprint(replacebg_origin_keys(cohort$origins))
-  if (
-    nrow(reference) != 1L ||
-      !identical(
-        reference$cohort_md5,
-        replacebg_pilot_fingerprint(cohort$data)
-      ) ||
-      !identical(reference$origin_keys_md5, hash)
-  ) {
-    stop("Bayesian AR/X requires the frozen ReplaceBG replication sample.")
-  }
+  verified <- verify_replacebg_frozen_cohort(
+    frozen,
+    manifest,
+    label = "Bayesian AR/X"
+  )
+  reference <- verified$reference
+  cohort <- verified$cohort
 
   evaluate <- function(options, subset_models = NULL) {
     seconds <- system.time({
@@ -32,33 +25,15 @@ run_replacebg_bayesian_ar <- function(
         keep_pit = FALSE
       )
     })[["elapsed"]]
-    prefixes <- res$prefixes[
-      res$origins,
-      on = c("dataset", "participant_id", "stage" = "lfo_stage")
-    ]
     diag <- res$diagnostics
-    first <- diag$stage == min(diag$stage)
-    softplus <- diag$transformation == "softplus"
-    refit_scale <- diag$scale[softplus]
-    profile_scale <- res$profiles$scale[match(
-      diag$model[softplus],
-      res$profiles$model
-    )]
-    if (
-      !identical(
-        replacebg_origin_keys(res$origins),
-        replacebg_origin_keys(cohort$origins)
-      ) ||
-        anyNA(prefixes$prefix_end) ||
-        any(prefixes$prefix_end >= prefixes$timestamp) ||
-        any(diag$n_fit[first] != reference$initial_eligible_transitions) ||
-        !all(table(diag$model, diag$stage) == 1L) ||
-        !identical(refit_scale, profile_scale, num.eq = TRUE, single.NA = TRUE)
-    ) {
-      stop(
-        "Bayesian AR/X violated the frozen cohort, LFO cutoffs, or softplus scale."
-      )
-    }
+    verify_replacebg_lfo_result(
+      res,
+      cohort,
+      reference,
+      label = "Bayesian AR/X",
+      diagnostics = diag,
+      check_softplus_scale = TRUE
+    )
     res$timing <- data.frame(
       run = paste0("draws_", options$draws),
       workers = workers,
@@ -82,79 +57,32 @@ run_replacebg_bayesian_ar <- function(
     drop = FALSE
   ]
   if (!nrow(eligible)) {
-    stop("No eligible Bayesian conjugate AR/X candidates.")
+    cli::cli_abort("No eligible Bayesian conjugate AR/X candidates.")
   }
 
-  groups <- split(
+  selected <- select_group_nlpd_winners(
     eligible,
-    eligible[c("transformation", "family", "aggregation")],
-    drop = TRUE
+    c("transformation", "family", "aggregation")
   )
-  selected <- data.table::rbindlist(lapply(groups, function(rows) {
-    rows[which.min(rows$nlpd), , drop = FALSE]
-  }))
 
-  ref_draws <- settings$reference_draws
-  if (is.null(ref_draws)) {
-    ref_draws <- numeric()
-  }
-  ref_draws <- sort(unique(as.integer(ref_draws)))
+  ref_draws <- sort(unique(as.integer(settings$reference_draws %||% numeric())))
   for (d in ref_draws) {
     check_step_count(d, "reference_draws", settings$draws + 1L)
   }
 
   sensitivity_models <- unique(as.character(selected$model))
-  sensitivity_runs <- lapply(ref_draws, function(d) {
+  sensitivity_runs <- purrr::map(ref_draws, \(d) {
     opts <- settings
     opts$draws <- d
     evaluate(opts, subset_models = sensitivity_models)
   })
-
-  keys <- c("model", "aggregation", "horizon_steps")
-  pilot_h <- as.data.frame(pilot$horizon_scores)
-  pilot_h <- pilot_h[
-    pilot_h$model %in% sensitivity_models,
-    c(keys, "nlpd", "mse", "gmse")
-  ]
-  names(pilot_h)[names(pilot_h) == "nlpd"] <- paste0("nlpd_", settings$draws)
-
-  sens_tables <- lapply(seq_along(ref_draws), function(i) {
-    d <- ref_draws[i]
-    h_tbl <- as.data.frame(sensitivity_runs[[i]]$horizon_scores)
-    h_tbl <- h_tbl[h_tbl$model %in% sensitivity_models, c(keys, "nlpd")]
-    merged <- merge(pilot_h, h_tbl, by = keys)
-    merged$draws_reference <- d
-    merged$nlpd_reference <- merged$nlpd
-    merged$nlpd <- NULL
-    merged$nlpd_reference_minus_pilot <- merged$nlpd_reference -
-      merged[[paste0("nlpd_", settings$draws)]]
-    merged
-  })
-  sensitivity_horizons <- data.table::rbindlist(sens_tables)
-
-  summary_tbl <- pilot_h
-  for (i in seq_along(ref_draws)) {
-    d <- ref_draws[i]
-    h_tbl <- as.data.frame(sensitivity_runs[[i]]$horizon_scores)
-    h_tbl <- h_tbl[h_tbl$model %in% sensitivity_models, c(keys, "nlpd")]
-    names(h_tbl)[names(h_tbl) == "nlpd"] <- paste0("nlpd_", d)
-    summary_tbl <- merge(summary_tbl, h_tbl, by = keys)
-  }
-  nlpd_cols <- paste0("nlpd_", c(settings$draws, ref_draws))
-  summary_dt <- data.table::as.data.table(summary_tbl)
-  agg_cols <- c(nlpd_cols, "mse", "gmse")
-  sensitivity_summary <- as.data.frame(
-    summary_dt[,
-      lapply(.SD, mean),
-      by = c("model", "aggregation"),
-      .SDcols = agg_cols
-    ]
+  sens <- summarize_simulation_sensitivity(
+    pilot = pilot,
+    sensitivity_runs = sensitivity_runs,
+    sensitivity_models = sensitivity_models,
+    base_draws = settings$draws,
+    ref_draws = ref_draws
   )
-  for (d in ref_draws) {
-    sensitivity_summary[[paste0("shift_", d, "_minus_", settings$draws)]] <-
-      sensitivity_summary[[paste0("nlpd_", d)]] -
-      sensitivity_summary[[paste0("nlpd_", settings$draws)]]
-  }
 
   # Prior-predictive check on initial-training histories for micro winners.
   train_orig <- build_forecast_origins(
@@ -173,35 +101,33 @@ run_replacebg_bayesian_ar <- function(
   chk_doses <- as.matrix(train_orig$history[chk_idx, dose_cols, with = FALSE])
   chk_scen <- bolus_spline_scenario(chk_doses, 1L)
   micro_sel <- as.data.frame(selected)[selected$aggregation == "micro", ]
-  prior_checks <- data.table::rbindlist(lapply(
-    seq_len(nrow(micro_sel)),
-    function(i) {
-      row <- micro_sel[i, ]
-      bol <- row$family == "ARX"
-      n_xreg <- if (bol) 4L else 0L
-      pr <- build_bayesian_prior(row$order, n_xreg, prior_spec)
-      h_mat <- as.matrix(train_orig$history[
-        chk_idx,
-        paste0("glucose_lag_", seq_len(row$order) - 1L),
-        with = FALSE
-      ])
-      sc <- if (row$transformation == "softplus") {
-        pilot$profiles$scale[match(row$model, pilot$profiles$model)]
-      } else {
-        NULL
-      }
-      cbind(
-        model = row$model,
-        prior_predictive_check_nig(
-          prior = pr,
-          history = h_mat,
-          future_xreg = if (bol) chk_scen else NULL,
-          transformation = row$transformation,
-          scale = sc
-        )
-      )
+  prior_checks <- purrr::map(seq_len(nrow(micro_sel)), \(i) {
+    row <- micro_sel[i, ]
+    bol <- row$family == "ARX"
+    n_xreg <- if (bol) 4L else 0L
+    pr <- build_bayesian_prior(row$order, n_xreg, prior_spec)
+    h_mat <- as.matrix(train_orig$history[
+      chk_idx,
+      paste0("glucose_lag_", seq_len(row$order) - 1L),
+      with = FALSE
+    ])
+    sc <- if (row$transformation == "softplus") {
+      pilot$profiles$scale[match(row$model, pilot$profiles$model)]
+    } else {
+      NULL
     }
-  ))
+    cbind(
+      model = row$model,
+      prior_predictive_check_nig(
+        prior = pr,
+        history = h_mat,
+        future_xreg = if (bol) chk_scen else NULL,
+        transformation = row$transformation,
+        scale = sc
+      )
+    )
+  }) |>
+    data.table::rbindlist()
 
   last_stage <- max(pilot$diagnostics$stage)
   diag_df <- as.data.frame(pilot$diagnostics)
@@ -211,7 +137,7 @@ run_replacebg_bayesian_ar <- function(
 
   timing <- data.table::rbindlist(c(
     list(pilot$timing),
-    lapply(sensitivity_runs, `[[`, "timing")
+    purrr::map(sensitivity_runs, \(r) r$timing)
   ))
 
   list(
@@ -226,7 +152,7 @@ run_replacebg_bayesian_ar <- function(
     profile_grid = pilot$profile_grid,
     prior_predictive_check = prior_checks,
     posterior_summary = posterior_summary,
-    simulation_sensitivity = sensitivity_horizons,
-    simulation_sensitivity_summary = sensitivity_summary
+    simulation_sensitivity = sens$horizons,
+    simulation_sensitivity_summary = sens$summary
   )
 }

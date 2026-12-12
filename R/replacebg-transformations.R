@@ -4,26 +4,13 @@ run_replacebg_transformations <- function(
   verified_manifest,
   workers = 1L
 ) {
-  reference <- utils::read.csv(verified_manifest)
-  reference <- reference[reference$sample == "full", ]
-  cohort <- frozen$full
-  if (
-    nrow(reference) != 1L ||
-      !identical(
-        reference$cohort_md5,
-        replacebg_pilot_fingerprint(cohort$data)
-      ) ||
-      !identical(
-        reference$origin_keys_md5,
-        replacebg_pilot_fingerprint(
-          replacebg_origin_keys(cohort$origins)
-        )
-      )
-  ) {
-    stop(
-      "The transformation comparison requires the frozen replication sample."
-    )
-  }
+  verified <- verify_replacebg_frozen_cohort(
+    frozen,
+    verified_manifest,
+    label = "Transformation comparison"
+  )
+  reference <- verified$reference
+  cohort <- verified$cohort
   fit <- run_replacebg_cadence(
     cohort,
     settings,
@@ -34,7 +21,7 @@ run_replacebg_transformations <- function(
   diagnostics <- fit$diagnostics
   first <- diagnostics$stage == min(diagnostics$stage)
   if (any(diagnostics$n_fit[first] != reference$initial_eligible_transitions)) {
-    stop("The fit changed the initial replication transitions.")
+    cli::cli_abort("The fit changed the initial replication transitions.")
   }
   softplus <- diagnostics$transformation == "softplus"
   refit_scale <- diagnostics$scale[softplus]
@@ -43,7 +30,7 @@ run_replacebg_transformations <- function(
     fit$profiles$model
   )]
   if (!identical(refit_scale, profile_scale, num.eq = TRUE, single.NA = TRUE)) {
-    stop("A softplus refit changed the profiled scale.")
+    cli::cli_abort("A softplus refit changed the profiled scale.")
   }
   candidates <- as.data.frame(fit$selection)
   candidates <- candidates[!is.na(candidates$order), ]
@@ -53,14 +40,10 @@ run_replacebg_transformations <- function(
     "AR"
   )
   valid <- candidates[candidates$eligible, ]
-  groups <- split(
+  selected <- select_group_nlpd_winners(
     valid,
-    valid[c("transformation", "family", "aggregation")],
-    drop = TRUE
+    c("transformation", "family", "aggregation")
   )
-  selected <- data.table::rbindlist(lapply(groups, function(rows) {
-    rows[which.min(rows$nlpd), ]
-  }))
   keys <- c("transformation", "aggregation", "order")
   paired <- merge(
     valid[valid$family == "AR", c(keys, "nlpd")],

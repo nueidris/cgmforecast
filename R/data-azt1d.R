@@ -12,7 +12,10 @@ read_azt1d_glucose <- function(path) {
   if (length(files) != length(members) || any(!file.exists(files))) {
     stop("Could not read all AZT1D subject CSVs", call. = FALSE)
   }
-  do.call(rbind, lapply(files, read_azt1d_subject))
+  files |>
+    purrr::map(read_azt1d_subject) |>
+    data.table::rbindlist() |>
+    as.data.frame()
 }
 
 read_azt1d_subject <- function(file) {
@@ -124,11 +127,11 @@ azt1d_confirm_mapping <- function(scores) {
         winner$runner_ticks <- max(c(0, ranked$equal_ticks[-1L]))
         winner
       })
-      if (length(matches)) do.call(rbind, matches)
+      if (length(matches)) data.table::rbindlist(matches)
     }
   )
-  winners <- do.call(rbind, panels)
-  if (is.null(winners)) {
+  winners <- as.data.frame(data.table::rbindlist(panels))
+  if (!nrow(winners)) {
     return(data.frame(id = character(), source_id = character()))
   }
   strong <- winners[

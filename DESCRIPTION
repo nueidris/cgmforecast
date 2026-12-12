@@ -11,12 +11,17 @@ Encoding: UTF-8
 Depends:
     R (>= 4.3.0)
 Imports:
+    cli,
     data.table,
     DBI,
     duckdb,
+    matrixStats,
+    purrr,
+    rlang,
     splines,
     tools,
     utils,
+    vctrs,
     withr
 Suggests:
     knitr,

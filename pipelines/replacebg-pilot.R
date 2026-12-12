@@ -42,9 +42,7 @@ read_replacebg_pilot_settings <- function(path) {
 write_replacebg_tables <- function(tables, directory) {
   dir.create(directory, recursive = TRUE, showWarnings = FALSE)
   paths <- file.path(directory, paste0(names(tables), ".csv"))
-  for (index in seq_along(paths)) {
-    data.table::fwrite(tables[[index]], paths[index])
-  }
+  purrr::walk2(tables, paths, data.table::fwrite)
   paths
 }
 

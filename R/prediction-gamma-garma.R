@@ -263,7 +263,7 @@ forecast_gamma_garma <- function(
           }
           out[[b]] <- row
         }
-        scores[[pos]] <- do.call(rbind, out)
+        scores[[pos]] <- as.data.frame(data.table::rbindlist(out))
       }
     }
     if (h < steps) {
@@ -284,7 +284,11 @@ forecast_gamma_garma <- function(
       }
     }
   }
-  score_rows <- if (is.null(observed)) NULL else do.call(rbind, scores)
+  score_rows <- if (is.null(observed)) {
+    NULL
+  } else {
+    as.data.frame(data.table::rbindlist(scores))
+  }
   if (!is.null(score_rows)) {
     score_rows <- score_rows[
       order(score_rows$origin_index, match(score_rows$horizon_steps, horizons)),

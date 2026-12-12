@@ -51,6 +51,11 @@ write_inclusion <- function(intake, timeline, output_dir) {
     )
   })
   path <- file.path(output_dir, "inclusion.csv")
-  utils::write.csv(do.call(rbind, stages), path, row.names = FALSE, na = "")
+  utils::write.csv(
+    as.data.frame(data.table::rbindlist(stages)),
+    path,
+    row.names = FALSE,
+    na = ""
+  )
   path
 }

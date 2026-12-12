@@ -57,10 +57,8 @@ gaussian_ar_loglik_rows <- function(
       call. = FALSE
     )
   }
-  check_step_count(row_chunk, "row_chunk", 1L)
-  check_step_count(particle_chunk, "particle_chunk", 1L)
-  row_chunk <- as.integer(row_chunk)
-  particle_chunk <- as.integer(particle_chunk)
+  row_chunk <- check_step_count(row_chunk, "row_chunk", 1L)
+  particle_chunk <- check_step_count(particle_chunk, "particle_chunk", 1L)
 
   if (n == 0L) {
     return(rep(0, S))
@@ -259,22 +257,10 @@ weighted_posterior_summary <- function(
       call. = FALSE
     )
   }
-  if (is.null(weights)) {
-    w <- rep(1 / S, S)
+  w <- if (is.null(weights)) {
+    rep(1 / S, S)
   } else {
-    if (
-      !is.numeric(weights) ||
-        length(weights) != S ||
-        any(!is.finite(weights)) ||
-        any(weights < 0) ||
-        sum(weights) <= 0
-    ) {
-      stop(
-        "weights must be finite, nonnegative, and have positive sum.",
-        call. = FALSE
-      )
-    }
-    w <- as.numeric(weights) / sum(weights)
+    check_probability_weights(weights, n = S)
   }
 
   mean_beta <- as.vector(crossprod(w, beta))
@@ -400,10 +386,11 @@ process_memory_mib <- function() {
 #' @export
 psis_init <- function(posterior, nsim, seed = NULL) {
   if (!inherits(posterior, "nig_posterior") || !isTRUE(posterior$eligible)) {
-    stop("posterior must be an eligible nig_posterior object.", call. = FALSE)
+    cli::cli_abort(
+      "{.arg posterior} must be an eligible {.cls nig_posterior} object."
+    )
   }
-  check_step_count(nsim, "nsim", 1L)
-  nsim <- as.integer(nsim)
+  nsim <- check_step_count(nsim, "nsim", 1L)
   draws <- draw_nig_posterior(posterior, nsim = nsim, seed = seed)
   structure(
     list(
@@ -444,19 +431,12 @@ psis_update_stage <- function(
   seed = NULL
 ) {
   if (!inherits(state, "psis_lfo_state")) {
-    stop("state must be a psis_lfo_state object.", call. = FALSE)
+    cli::cli_abort("{.arg state} must be a {.cls psis_lfo_state} object.")
   }
   if (!requireNamespace("loo", quietly = TRUE)) {
-    stop("PSIS-LFO-CV requires the 'loo' package.", call. = FALSE)
+    cli::cli_abort("PSIS-LFO-CV requires the {.pkg loo} package.")
   }
-  if (
-    !is.numeric(k_threshold) ||
-      length(k_threshold) != 1L ||
-      !is.finite(k_threshold) ||
-      k_threshold <= 0
-  ) {
-    stop("k_threshold must be a positive finite scalar.", call. = FALSE)
-  }
+  k_threshold <- check_positive_scalar(k_threshold)
 
   t0 <- proc.time()[["elapsed"]]
   ll_new <- gaussian_ar_loglik_rows(
@@ -502,20 +482,10 @@ psis_update_stage <- function(
     pareto_k_evaluated <- 0
     ess_evaluated <- as.numeric(state$nsim)
   } else {
-    w_psis <- as.numeric(stats::weights(
-      psis_obj,
-      normalize = TRUE,
-      log = FALSE
-    ))
-    if (
-      length(w_psis) != state$nsim ||
-        any(!is.finite(w_psis)) ||
-        any(w_psis < 0) ||
-        sum(w_psis) <= 0
-    ) {
-      stop("loo::psis returned invalid normalized weights.", call. = FALSE)
-    }
-    w_psis <- w_psis / sum(w_psis)
+    w_psis <- check_probability_weights(
+      as.numeric(stats::weights(psis_obj, normalize = TRUE, log = FALSE)),
+      n = state$nsim
+    )
     refresh_seconds <- 0
     state$log_ratios <- log_ratios
     state$weights <- w_psis

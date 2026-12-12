@@ -8,54 +8,27 @@ validate_bayesian_forecast_args <- function(
   observed,
   nsim,
   batch_size,
-  seed
+  seed,
+  call = rlang::caller_env()
 ) {
   n <- nrow(history)
   check_ar_matrix(history, n, "history")
-  if (
-    !n ||
-      ncol(history) < min_cols ||
-      !is.numeric(horizons) ||
-      !length(horizons) ||
-      any(
-        !is.finite(horizons) |
-          horizons < 1 |
-          horizons != floor(horizons) |
-          horizons > .Machine$integer.max
-      ) ||
-      anyDuplicated(horizons)
-  ) {
-    stop(
-      "Supply matching glucose history and distinct positive integer horizons.",
-      call. = FALSE
+  if (!n || ncol(history) < min_cols) {
+    cli::cli_abort(
+      "Supply matching glucose history with at least {min_cols} lag column{?s}.",
+      call = call
     )
   }
+  horizons <- check_horizons(horizons, call = call)
   if (trans != "identity" && any(history <= 0)) {
-    stop("Softplus forecasts require strictly positive history.", call. = FALSE)
-  }
-  valid_integer <- function(x) {
-    is.numeric(x) &&
-      length(x) == 1L &&
-      is.finite(x) &&
-      x >= 1 &&
-      x <= .Machine$integer.max &&
-      x == floor(x)
-  }
-  if (
-    !valid_integer(nsim) ||
-      !valid_integer(batch_size) ||
-      (!is.null(seed) &&
-        (!is.numeric(seed) ||
-          length(seed) != 1L ||
-          !is.finite(seed) ||
-          seed != floor(seed) ||
-          abs(seed) > .Machine$integer.max))
-  ) {
-    stop(
-      "nsim and batch_size must be positive integers and seed an integer.",
-      call. = FALSE
+    cli::cli_abort(
+      "Softplus forecasts require strictly positive history.",
+      call = call
     )
   }
+  nsim <- check_step_count(nsim, "nsim", 1L, call = call)
+  batch_size <- check_step_count(batch_size, "batch_size", 1L, call = call)
+  seed <- check_seed(seed, call = call)
   steps <- as.integer(max(horizons))
   if (n_xreg > 0L) {
     if (
@@ -66,13 +39,16 @@ validate_bayesian_forecast_args <- function(
         ) ||
         any(!is.finite(future_xreg))
     ) {
-      stop(
+      cli::cli_abort(
         "Exogenous Bayesian forecasts require a finite origins x steps x predictors scenario array.",
-        call. = FALSE
+        call = call
       )
     }
   } else if (!is.null(future_xreg)) {
-    stop("future_xreg must be NULL without exogenous slopes.", call. = FALSE)
+    cli::cli_abort(
+      "{.arg future_xreg} must be {.code NULL} without exogenous slopes.",
+      call = call
+    )
   }
   if (!is.null(observed)) {
     if (
@@ -85,17 +61,28 @@ validate_bayesian_forecast_args <- function(
         any(!is.finite(observed)) ||
         (trans != "identity" && any(observed <= 0))
     ) {
-      stop(
-        "observed must be a finite origins x horizons matrix (positive for softplus).",
-        call. = FALSE
+      cli::cli_abort(
+        "{.arg observed} must be a finite origins x horizons matrix (positive for softplus).",
+        call = call
       )
     }
   }
   list(
     n = n,
     steps = steps,
-    nsim = as.integer(nsim),
-    batch_size = as.integer(batch_size)
+    nsim = nsim,
+    batch_size = batch_size
+  )
+}
+
+divergent_bayesian_forecast <- function(moment_finite, horizons, nsim, seed) {
+  list(
+    mean = NULL,
+    scores = NULL,
+    moment_finite = stats::setNames(moment_finite, as.character(horizons)),
+    divergent = TRUE,
+    nsim = nsim,
+    seed = seed
   )
 }
 
@@ -120,8 +107,7 @@ bayesian_mixture_score_batch <- function(
   nb <- length(ii)
   if (is.null(weights)) {
     ld <- stats::dnorm(zh, mu, sig, log = TRUE)
-    mx <- setar_row_max(ld)
-    log_density <- obs_jac + mx + log(rowMeans(exp(ld - mx)))
+    log_density <- obs_jac + matrixStats::rowLogSumExps(ld) - log(ncol(ld))
     pit <- rowMeans(stats::pnorm((zh - mu) / sig))
     low <- rowMeans(stats::pnorm((z70 - mu) / sig))
     high <- rowMeans(stats::pnorm((z180 - mu) / sig, lower.tail = FALSE))
@@ -132,9 +118,8 @@ bayesian_mixture_score_batch <- function(
     sig_p <- sig[, pos, drop = FALSE]
     w_p <- weights[pos]
     ld <- stats::dnorm(zh, mu_p, sig_p, log = TRUE)
-    ld_w <- sweep(ld, 2L, log(w_p), "+")
-    mx <- setar_row_max(ld_w)
-    log_density <- obs_jac + mx + log(rowSums(exp(ld_w - mx)))
+    log_density <- obs_jac +
+      matrixStats::rowLogSumExps(ld + rep(log(w_p), each = nb))
     pit <- as.vector(stats::pnorm((zh - mu_p) / sig_p) %*% w_p)
     low <- as.vector(stats::pnorm((z70 - mu_p) / sig_p) %*% w_p)
     high <- as.vector(
@@ -247,13 +232,11 @@ forecast_bayesian_ar_draws <- function(
   var_mat <- sweep(cum_psi2[, horizons, drop = FALSE], 1L, sigma2_vec, "*")
   moment_finite <- df > horizons
   if (any(!is.finite(var_mat)) || any(var_mat <= 0)) {
-    return(list(
-      mean = NULL,
-      scores = NULL,
-      moment_finite = stats::setNames(moment_finite, as.character(horizons)),
-      divergent = TRUE,
-      nsim = nsim_orig,
-      seed = seed
+    return(divergent_bayesian_forecast(
+      moment_finite,
+      horizons,
+      nsim_orig,
+      seed
     ))
   }
   sd_mat <- sqrt(var_mat)
@@ -287,16 +270,11 @@ forecast_bayesian_ar_draws <- function(
         W_h <- W_h + phi_mat[, j] * W_buf[[cur + 1L - j]]
       }
       if (any(!is.finite(W_h))) {
-        return(list(
-          mean = NULL,
-          scores = NULL,
-          moment_finite = stats::setNames(
-            moment_finite,
-            as.character(horizons)
-          ),
-          divergent = TRUE,
-          nsim = nsim_orig,
-          seed = seed
+        return(divergent_bayesian_forecast(
+          moment_finite,
+          horizons,
+          nsim_orig,
+          seed
         ))
       }
       pos <- match(h, horizons)
@@ -334,16 +312,11 @@ forecast_bayesian_ar_draws <- function(
         h <- horizons[pos]
         mu <- X_hist_b %*% W_target[[pos]]
         if (any(!is.finite(mu))) {
-          return(list(
-            mean = NULL,
-            scores = NULL,
-            moment_finite = stats::setNames(
-              moment_finite,
-              as.character(horizons)
-            ),
-            divergent = TRUE,
-            nsim = nsim_orig,
-            seed = seed
+          return(divergent_bayesian_forecast(
+            moment_finite,
+            horizons,
+            nsim_orig,
+            seed
           ))
         }
         sig <- matrix(rep(sd_mat[, pos], each = nb), nrow = nb, ncol = nsim)
@@ -404,16 +377,11 @@ forecast_bayesian_ar_draws <- function(
         mu <- mu + rep(phi_mat[, j], each = nb) * Z_buf[, cur + 1L - j]
       }
       if (any(!is.finite(mu))) {
-        return(list(
-          mean = NULL,
-          scores = NULL,
-          moment_finite = stats::setNames(
-            moment_finite,
-            as.character(horizons)
-          ),
-          divergent = TRUE,
-          nsim = nsim_orig,
-          seed = seed
+        return(divergent_bayesian_forecast(
+          moment_finite,
+          horizons,
+          nsim_orig,
+          seed
         ))
       }
       pos <- match(h, horizons)
@@ -468,17 +436,7 @@ forecast_bayesian_ar_draws <- function(
   score_rows <- if (!has_obs) {
     NULL
   } else {
-    combined <- do.call(
-      rbind,
-      lapply(scores, function(parts) do.call(rbind, parts))
-    )
-    combined <- combined[
-      order(combined$origin_index, match(combined$horizon_steps, horizons)),
-      ,
-      drop = FALSE
-    ]
-    rownames(combined) <- NULL
-    combined
+    combine_forecast_score_batches(scores, horizons)
   }
   list(
     mean = means,
@@ -518,21 +476,9 @@ forecast_weighted_gaussian_ar <- function(
   batch_size = 128L,
   levels = c(0.8, 0.95)
 ) {
-  if (
-    is.character(transformation) &&
-      length(transformation) == 1L &&
-      identical(transformation, "log")
-  ) {
-    stop(
-      "Log-Gaussian Bayesian inference is excluded by experimental protocol.",
-      call. = FALSE
-    )
-  }
-  transformation <- match.arg(transformation)
+  transformation <- check_bayesian_transformation(transformation)
   check_glucose_scale(transformation, scale)
-  if (!is.numeric(df) || length(df) != 1L || is.na(df) || df <= 0) {
-    stop("df must be a positive scalar (or Inf).", call. = FALSE)
-  }
+  df <- check_positive_scalar(df, allow_inf = TRUE)
   if (
     !is.list(draws) ||
       !is.matrix(draws$beta) ||
@@ -544,9 +490,8 @@ forecast_weighted_gaussian_ar <- function(
       any(!is.finite(draws$sigma2)) ||
       any(draws$sigma2 <= 0)
   ) {
-    stop(
-      "draws must contain finite numeric `beta` matrix and matching positive finite `sigma2` vector.",
-      call. = FALSE
+    cli::cli_abort(
+      "{.arg draws} must contain finite numeric {.field beta} matrix and matching positive finite {.field sigma2} vector."
     )
   }
   nsim <- nrow(draws$beta)
@@ -555,34 +500,20 @@ forecast_weighted_gaussian_ar <- function(
   } else if (is.array(future_xreg) && length(dim(future_xreg)) == 3L) {
     dim(future_xreg)[3L]
   } else {
-    stop(
-      "future_xreg must be NULL or a 3D origins x steps x predictors array.",
-      call. = FALSE
+    cli::cli_abort(
+      "{.arg future_xreg} must be {.code NULL} or a 3D origins x steps x predictors array."
     )
   }
   p <- ncol(draws$beta) - 1L - n_xreg
   if (p < 1L) {
-    stop(
-      "draws$beta must have at least 1 + order + n_xreg columns.",
-      call. = FALSE
+    cli::cli_abort(
+      "{.arg draws$beta} must have at least {.val {1L + 1L + n_xreg}} columns."
     )
   }
   norm_w <- if (is.null(weights)) {
     NULL
   } else {
-    if (
-      !is.numeric(weights) ||
-        length(weights) != nsim ||
-        any(!is.finite(weights)) ||
-        any(weights < 0) ||
-        sum(weights) <= 0
-    ) {
-      stop(
-        "weights must be a finite nonnegative numeric vector with positive sum matching nrow(draws$beta).",
-        call. = FALSE
-      )
-    }
-    as.numeric(weights) / sum(weights)
+    check_probability_weights(weights, n = nsim)
   }
   forecast_bayesian_ar_draws(
     draws = draws,
@@ -636,10 +567,12 @@ forecast_bayesian_ar <- function(
   levels = c(0.8, 0.95)
 ) {
   if (!inherits(posterior, "nig_posterior") || !isTRUE(posterior$eligible)) {
-    stop("posterior must be an eligible nig_posterior object.", call. = FALSE)
+    cli::cli_abort(
+      "{.arg posterior} must be an eligible {.cls nig_posterior} object."
+    )
   }
-  check_step_count(nsim, "nsim", 1L)
-  draws <- draw_nig_posterior(posterior, nsim = as.integer(nsim), seed = seed)
+  nsim <- check_step_count(nsim, "nsim", 1L)
+  draws <- draw_nig_posterior(posterior, nsim = nsim, seed = seed)
   forecast_bayesian_ar_draws(
     draws = draws,
     weights = NULL,
@@ -687,9 +620,8 @@ forecast_bayesian_velocity_setar <- function(
     !inherits(posterior, "nig_velocity_setar_posterior") ||
       !isTRUE(posterior$eligible)
   ) {
-    stop(
-      "posterior must be an eligible nig_velocity_setar_posterior object.",
-      call. = FALSE
+    cli::cli_abort(
+      "{.arg posterior} must be an eligible {.cls nig_velocity_setar_posterior} object."
     )
   }
   trans <- posterior$transformation
@@ -791,17 +723,7 @@ forecast_bayesian_velocity_setar <- function(
         (Y_traj[, cur] - Y_traj[, cur - 3L]) / 15
       }
       if (any(!is.finite(v_h))) {
-        return(list(
-          mean = NULL,
-          scores = NULL,
-          moment_finite = stats::setNames(
-            moment_finite,
-            as.character(horizons)
-          ),
-          divergent = TRUE,
-          nsim = nsim,
-          seed = seed
-        ))
+        return(divergent_bayesian_forecast(moment_finite, horizons, nsim, seed))
       }
       s2 <- which(v_h < -2)
       s3 <- which(v_h > 2)
@@ -861,17 +783,7 @@ forecast_bayesian_velocity_setar <- function(
       }
 
       if (any(!is.finite(mu)) || any(!is.finite(sig))) {
-        return(list(
-          mean = NULL,
-          scores = NULL,
-          moment_finite = stats::setNames(
-            moment_finite,
-            as.character(horizons)
-          ),
-          divergent = TRUE,
-          nsim = nsim,
-          seed = seed
-        ))
+        return(divergent_bayesian_forecast(moment_finite, horizons, nsim, seed))
       }
 
       pos <- match(h, horizons)
@@ -916,32 +828,22 @@ forecast_bayesian_velocity_setar <- function(
       if (h < steps) {
         z_next <- mu + sig * rep(Z_std[, h], each = nb)
         if (any(!is.finite(z_next))) {
-          return(list(
-            mean = NULL,
-            scores = NULL,
-            moment_finite = stats::setNames(
-              moment_finite,
-              as.character(horizons)
-            ),
-            divergent = TRUE,
-            nsim = nsim,
-            seed = seed
+          return(divergent_bayesian_forecast(
+            moment_finite,
+            horizons,
+            nsim,
+            seed
           ))
         }
         Z_traj[, cur + 1L] <- z_next
         if (trans != "identity") {
           y_next <- inverse_transform_glucose(z_next, trans, scale)
           if (any(!is.finite(y_next))) {
-            return(list(
-              mean = NULL,
-              scores = NULL,
-              moment_finite = stats::setNames(
-                moment_finite,
-                as.character(horizons)
-              ),
-              divergent = TRUE,
-              nsim = nsim,
-              seed = seed
+            return(divergent_bayesian_forecast(
+              moment_finite,
+              horizons,
+              nsim,
+              seed
             ))
           }
           Y_traj[, cur + 1L] <- y_next
@@ -953,17 +855,7 @@ forecast_bayesian_velocity_setar <- function(
   score_rows <- if (!has_obs) {
     NULL
   } else {
-    combined <- do.call(
-      rbind,
-      lapply(scores, function(parts) do.call(rbind, parts))
-    )
-    combined <- combined[
-      order(combined$origin_index, match(combined$horizon_steps, horizons)),
-      ,
-      drop = FALSE
-    ]
-    rownames(combined) <- NULL
-    combined
+    combine_forecast_score_batches(scores, horizons)
   }
   list(
     mean = means,

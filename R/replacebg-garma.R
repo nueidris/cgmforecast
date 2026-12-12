@@ -5,20 +5,13 @@ run_replacebg_garma <- function(
   manifest,
   workers
 ) {
-  reference <- utils::read.csv(manifest)
-  reference <- reference[reference$sample == "full", ]
-  cohort <- frozen$full
-  hash <- replacebg_pilot_fingerprint(replacebg_origin_keys(cohort$origins))
-  if (
-    nrow(reference) != 1L ||
-      !identical(
-        reference$cohort_md5,
-        replacebg_pilot_fingerprint(cohort$data)
-      ) ||
-      !identical(reference$origin_keys_md5, hash)
-  ) {
-    stop("Gamma-GARMA/X requires the frozen ReplaceBG replication sample.")
-  }
+  verified <- verify_replacebg_frozen_cohort(
+    frozen,
+    manifest,
+    label = "Gamma-GARMA/X"
+  )
+  reference <- verified$reference
+  cohort <- verified$cohort
   evaluate <- function(options, models = NULL) {
     seconds <- system.time({
       x <- evaluate_gamma_garma_lfo(
@@ -29,27 +22,12 @@ run_replacebg_garma <- function(
         models
       )
     })[["elapsed"]]
-    prefixes <- x$prefixes[
-      x$origins,
-      on = c("dataset", "participant_id", "stage" = "lfo_stage")
-    ]
-    first <- x$diagnostics$stage == min(x$diagnostics$stage)
-    if (
-      !identical(
-        replacebg_origin_keys(x$origins),
-        replacebg_origin_keys(cohort$origins)
-      ) ||
-        anyNA(prefixes$prefix_end) ||
-        any(prefixes$prefix_end >= prefixes$timestamp) ||
-        any(
-          x$diagnostics$n_fit[first] != reference$initial_eligible_transitions
-        ) ||
-        !all(table(x$diagnostics$model, x$diagnostics$stage) == 1L)
-    ) {
-      stop(
-        "Gamma-GARMA/X changed the frozen cohort, fitting grid or LFO cutoffs."
-      )
-    }
+    verify_replacebg_lfo_result(
+      x,
+      cohort,
+      reference,
+      label = "Gamma-GARMA/X"
+    )
     x$timing <- data.frame(
       workers = workers,
       draws = options$draws,
@@ -67,16 +45,12 @@ run_replacebg_garma <- function(
   eligible <- eligible[eligible$eligible & !is.na(eligible$ma_order), ]
   eligible$family <- ifelse(grepl("GARMAX", eligible$model), "GARMAX", "GARMA")
   eligible$ma_terms <- ifelse(eligible$ma_order == 0L, "q=0", "q>0")
-  groups <- split(
+  selected <- select_group_nlpd_winners(
     eligible,
-    eligible[c("family", "ma_terms", "aggregation")],
-    drop = TRUE
+    c("family", "ma_terms", "aggregation")
   )
-  selected <- data.table::rbindlist(lapply(groups, function(rows) {
-    rows[which.min(rows$nlpd), ]
-  }))
   if (nrow(selected) == 0L) {
-    stop("No eligible Gamma-GARMA/X candidates.")
+    cli::cli_abort("No eligible Gamma-GARMA/X candidates.")
   }
   check_step_count(
     settings$reference_draws,

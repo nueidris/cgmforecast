@@ -157,26 +157,6 @@ velocity_regime <- function(velocity) {
   regime
 }
 
-check_step_count <- function(value, name, minimum) {
-  if (
-    !is.numeric(value) ||
-      length(value) != 1L ||
-      !is.finite(value) ||
-      value != floor(value) ||
-      value < minimum ||
-      value > .Machine$integer.max
-  ) {
-    stop(
-      "`",
-      name,
-      "` must be an integer greater than or equal to ",
-      minimum,
-      ".",
-      call. = FALSE
-    )
-  }
-}
-
 eligible_origin_rows <- function(
   data,
   history_width,

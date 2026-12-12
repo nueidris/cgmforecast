@@ -114,20 +114,15 @@ softplus_gaussian_mean_vec <- function(mean, sd, scale) {
 }
 
 setar_normal_innovations <- function(nsim, steps, seed = NULL) {
-  if (!is.null(seed)) {
-    withr::local_seed(
-      seed,
-      .rng_kind = "L'Ecuyer-CMRG",
-      .rng_normal_kind = "Inversion",
-      .rng_sample_kind = "Rejection"
-    )
-  }
   half <- as.integer(ceiling(nsim / 2))
-  raw <- matrix(
-    stats::rnorm(half * steps),
-    nrow = half,
-    ncol = steps,
-    byrow = TRUE
+  raw <- with_local_rng(
+    seed,
+    matrix(
+      stats::rnorm(half * steps),
+      nrow = half,
+      ncol = steps,
+      byrow = TRUE
+    )
   )
   out <- matrix(0, nrow = 2L * half, ncol = steps)
   out[seq.int(1L, 2L * half, by = 2L), ] <- raw
@@ -136,11 +131,28 @@ setar_normal_innovations <- function(nsim, steps, seed = NULL) {
 }
 
 setar_row_max <- function(mat) {
-  mat[cbind(seq_len(nrow(mat)), max.col(mat, ties.method = "first"))]
+  matrixStats::rowMaxs(mat)
 }
 
 setar_row_min <- function(mat) {
-  mat[cbind(seq_len(nrow(mat)), max.col(-mat, ties.method = "first"))]
+  matrixStats::rowMins(mat)
+}
+
+combine_forecast_score_batches <- function(scores, horizons) {
+  if (is.null(scores)) {
+    return(NULL)
+  }
+  combined <- scores |>
+    purrr::map(data.table::rbindlist) |>
+    data.table::rbindlist() |>
+    as.data.frame()
+  combined <- combined[
+    order(combined$origin_index, match(combined$horizon_steps, horizons)),
+    ,
+    drop = FALSE
+  ]
+  rownames(combined) <- NULL
+  combined
 }
 
 setar_mixture_quantiles <- function(
@@ -153,78 +165,37 @@ setar_mixture_quantiles <- function(
 ) {
   nb <- nrow(mu)
   if (is.null(weights)) {
-    mu_min <- setar_row_min(mu)
-    mu_max <- setar_row_max(mu)
-    sig_min <- setar_row_min(sig)
-    sig_max <- setar_row_max(sig)
-    mu_bar <- rowMeans(mu)
-    sd_tot <- sqrt(rowMeans(sig^2) + rowMeans((mu - mu_bar)^2))
-    out <- matrix(NA_real_, nrow = nb, ncol = length(probs))
-    for (j in seq_along(probs)) {
-      q <- probs[j]
-      zq <- stats::qnorm(q)
-      lo <- mu_min + (if (zq < 0) sig_max else sig_min) * zq
-      hi <- mu_max + (if (zq < 0) sig_min else sig_max) * zq
-      exact <- hi - lo <= 1e-12 * pmax(1, abs(lo))
-      x <- lo
-      active <- which(!exact)
-      if (length(active)) {
-        x[active] <- pmin(
-          pmax(mu_bar[active] + sd_tot[active] * zq, lo[active]),
-          hi[active]
-        )
-        for (iter in seq_len(max_iter)) {
-          u <- (x[active] - mu[active, , drop = FALSE]) /
-            sig[active, , drop = FALSE]
-          f <- rowMeans(stats::pnorm(u)) - q
-          still <- abs(f) >= tol
-          if (!any(still)) {
-            break
-          }
-          act2 <- active[still]
-          f2 <- f[still]
-          lo[act2] <- ifelse(f2 < 0, x[act2], lo[act2])
-          hi[act2] <- ifelse(f2 > 0, x[act2], hi[act2])
-          df <- rowMeans(
-            stats::dnorm(u[still, , drop = FALSE]) / sig[act2, , drop = FALSE]
-          )
-          xn <- x[act2] - f2 / df
-          bad <- !is.finite(xn) | xn <= lo[act2] | xn >= hi[act2]
-          x[act2] <- ifelse(bad, 0.5 * (lo[act2] + hi[act2]), xn)
-          active <- act2
-        }
-      }
-      out[, j] <- x
+    mu_pos <- mu
+    sig_pos <- sig
+    w_mean <- rowMeans
+    sd_tot_fn <- function(mu_mat, sig_mat, mu_bar) {
+      sqrt(rowMeans(sig_mat^2) + rowMeans((mu_mat - mu_bar)^2))
     }
-    return(out)
-  }
-
-  if (
-    !is.numeric(weights) ||
-      length(weights) != ncol(mu) ||
-      any(!is.finite(weights)) ||
-      any(weights < 0) ||
-      abs(sum(weights) - 1) > 1e-8
-  ) {
-    stop(
-      "weights must be a finite nonnegative numeric vector matching ncol(mu) and summing to 1.",
-      call. = FALSE
+  } else {
+    norm_w <- check_probability_weights(
+      weights,
+      ncol(mu),
+      require_unit_sum = TRUE
     )
+    pos <- which(norm_w > 0)
+    mu_pos <- mu[, pos, drop = FALSE]
+    sig_pos <- sig[, pos, drop = FALSE]
+    w_pos <- norm_w[pos]
+    w_mean <- function(mat) as.vector(mat %*% w_pos)
+    sd_tot_fn <- function(mu_mat, sig_mat, mu_bar) {
+      sqrt(
+        as.vector(sig_mat^2 %*% w_pos) +
+          as.vector((mu_mat - mu_bar)^2 %*% w_pos)
+      )
+    }
   }
-  weights <- as.numeric(weights) / sum(weights)
-  pos <- which(weights > 0)
-  mu_pos <- mu[, pos, drop = FALSE]
-  sig_pos <- sig[, pos, drop = FALSE]
-  w_pos <- weights[pos]
   mu_min <- setar_row_min(mu_pos)
   mu_max <- setar_row_max(mu_pos)
   sig_min <- setar_row_min(sig_pos)
   sig_max <- setar_row_max(sig_pos)
-  mu_bar <- as.vector(mu_pos %*% w_pos)
-  sd_tot <- sqrt(
-    as.vector(sig_pos^2 %*% w_pos) +
-      as.vector((mu_pos - mu_bar)^2 %*% w_pos)
-  )
+  mu_bar <- w_mean(mu_pos)
+  sd_tot <- sd_tot_fn(mu_pos, sig_pos, mu_bar)
+
   out <- matrix(NA_real_, nrow = nb, ncol = length(probs))
   for (j in seq_along(probs)) {
     q <- probs[j]
@@ -242,7 +213,7 @@ setar_mixture_quantiles <- function(
       for (iter in seq_len(max_iter)) {
         u <- (x[active] - mu_pos[active, , drop = FALSE]) /
           sig_pos[active, , drop = FALSE]
-        f <- as.vector(stats::pnorm(u) %*% w_pos) - q
+        f <- w_mean(stats::pnorm(u)) - q
         still <- abs(f) >= tol
         if (!any(still)) {
           break
@@ -251,10 +222,8 @@ setar_mixture_quantiles <- function(
         f2 <- f[still]
         lo[act2] <- ifelse(f2 < 0, x[act2], lo[act2])
         hi[act2] <- ifelse(f2 > 0, x[act2], hi[act2])
-        df <- as.vector(
-          (stats::dnorm(u[still, , drop = FALSE]) /
-            sig_pos[act2, , drop = FALSE]) %*%
-            w_pos
+        df <- w_mean(
+          stats::dnorm(u[still, , drop = FALSE]) / sig_pos[act2, , drop = FALSE]
         )
         xn <- x[act2] - f2 / df
         bad <- !is.finite(xn) | xn <= lo[act2] | xn >= hi[act2]
@@ -342,31 +311,9 @@ forecast_velocity_setar <- function(
       call. = FALSE
     )
   }
-  valid_integer <- function(x) {
-    is.numeric(x) &&
-      length(x) == 1L &&
-      is.finite(x) &&
-      x >= 1 &&
-      x <= .Machine$integer.max &&
-      x == floor(x)
-  }
-  if (
-    !valid_integer(nsim) ||
-      !valid_integer(batch_size) ||
-      (!is.null(seed) &&
-        (!is.numeric(seed) ||
-          length(seed) != 1L ||
-          !is.finite(seed) ||
-          seed != floor(seed) ||
-          abs(seed) > .Machine$integer.max))
-  ) {
-    stop(
-      "nsim and batch_size must be positive integers and seed an integer.",
-      call. = FALSE
-    )
-  }
-  nsim <- as.integer(nsim)
-  batch_size <- as.integer(batch_size)
+  nsim <- check_step_count(nsim, "nsim", 1L)
+  batch_size <- check_step_count(batch_size, "batch_size", 1L)
+  seed <- check_seed(seed)
   steps <- as.integer(max(horizons))
   k <- fit$n_xreg
   if (k) {
@@ -556,53 +503,23 @@ forecast_velocity_setar <- function(
         )
         means[ii, pos] <- point
         if (has_obs) {
-          zh <- obs_z[ii, pos]
-          y_obs <- observed[ii, pos]
-          ld <- stats::dnorm(zh, mu, sig, log = TRUE)
-          mx <- setar_row_max(ld)
-          log_density <- obs_jac[ii, pos] + mx + log(rowMeans(exp(ld - mx)))
-          pit <- rowMeans(stats::pnorm((zh - mu) / sig))
-          low <- rowMeans(stats::pnorm((z70 - mu) / sig))
-          high <- rowMeans(
-            stats::pnorm((z180 - mu) / sig, lower.tail = FALSE)
+          scores[[pos]][[b_idx]] <- bayesian_mixture_score_batch(
+            ii = ii,
+            h = h,
+            point = point,
+            y_obs = observed[ii, pos],
+            zh = obs_z[ii, pos],
+            obs_jac = obs_jac[ii, pos],
+            mu = mu,
+            sig = sig,
+            z70 = z70,
+            z180 = z180,
+            probs = probs,
+            levels = levels,
+            suffix = suffix,
+            trans = trans,
+            scale = scale
           )
-          quant <- setar_mixture_quantiles(mu, sig, probs)
-          fin <- is.finite(point)
-          err <- ifelse(fin, point - y_obs, NA_real_)
-          gmse <- rep(NA_real_, nb)
-          if (any(fin)) {
-            gmse[fin] <- glucose_squared_error(y_obs[fin], err[fin])
-          }
-          row <- data.frame(
-            origin_index = ii,
-            horizon_steps = as.integer(h),
-            nlpd = -log_density,
-            me = err,
-            mae = abs(err),
-            mse = err^2,
-            gmse = gmse,
-            pit = pit,
-            p_low = low,
-            p_high = high,
-            brier_low = (low - (y_obs < 70))^2,
-            brier_high = (high - (y_obs > 180))^2
-          )
-          n_levels <- length(levels)
-          for (l_idx in seq_len(n_levels)) {
-            lower <- inverse_transform_glucose(quant[, l_idx], trans, scale)
-            upper <- inverse_transform_glucose(
-              quant[, l_idx + n_levels],
-              trans,
-              scale
-            )
-            row[[paste0("lower_", suffix[l_idx])]] <- lower
-            row[[paste0("upper_", suffix[l_idx])]] <- upper
-            row[[paste0("picp_", suffix[l_idx])]] <- as.numeric(
-              y_obs >= lower & y_obs <= upper
-            )
-            row[[paste0("mpiw_", suffix[l_idx])]] <- upper - lower
-          }
-          scores[[pos]][[b_idx]] <- row
         }
         dim(mu) <- NULL
         dim(sig) <- NULL
@@ -640,17 +557,7 @@ forecast_velocity_setar <- function(
   score_rows <- if (!has_obs) {
     NULL
   } else {
-    combined <- do.call(
-      rbind,
-      lapply(scores, function(parts) do.call(rbind, parts))
-    )
-    combined <- combined[
-      order(combined$origin_index, match(combined$horizon_steps, horizons)),
-      ,
-      drop = FALSE
-    ]
-    rownames(combined) <- NULL
-    combined
+    combine_forecast_score_batches(scores, horizons)
   }
   list(
     mean = means,

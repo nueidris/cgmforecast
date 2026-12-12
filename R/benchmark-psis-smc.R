@@ -7,22 +7,11 @@ psis_smc_stage_seed <- function(base_seed, order, stage, offset = 0L) {
   as.integer(raw) + 1L
 }
 
-validate_psis_smc_settings <- function(settings) {
+validate_psis_smc_settings <- function(settings, call = rlang::caller_env()) {
   if (!is.list(settings)) {
-    stop("settings must be a list.", call. = FALSE)
+    cli::cli_abort("{.arg settings} must be a list.", call = call)
   }
-  orders <- settings$orders
-  if (
-    !is.numeric(orders) ||
-      !length(orders) ||
-      any(!is.finite(orders)) ||
-      any(orders != floor(orders)) ||
-      anyDuplicated(orders) ||
-      !all(orders %in% seq_len(12L))
-  ) {
-    stop("Choose distinct AR orders between 1 and 12.", call. = FALSE)
-  }
-  orders <- sort(as.integer(orders))
+  orders <- check_ar_orders(settings$orders, 1L, 12L, call = call)
 
   allowed_methods <- c("exact", "psis", "smc_conjugate", "smc_mh")
   methods <- settings$methods
@@ -32,9 +21,9 @@ validate_psis_smc_settings <- function(settings) {
       anyDuplicated(methods) ||
       !all(methods %in% allowed_methods)
   ) {
-    stop(
-      "methods must be distinct entries from exact, psis, smc_conjugate, smc_mh.",
-      call. = FALSE
+    cli::cli_abort(
+      "{.arg methods} must be distinct entries from {.or {.val {allowed_methods}}}.",
+      call = call
     )
   }
 
@@ -47,7 +36,10 @@ validate_psis_smc_settings <- function(settings) {
       any(budgets != floor(budgets)) ||
       anyDuplicated(budgets)
   ) {
-    stop("budgets must be distinct positive integers.", call. = FALSE)
+    cli::cli_abort(
+      "{.arg budgets} must contain distinct positive integers.",
+      call = call
+    )
   }
   budgets <- sort(as.integer(budgets))
 
@@ -60,81 +52,58 @@ validate_psis_smc_settings <- function(settings) {
       any(abs(seeds) > .Machine$integer.max) ||
       anyDuplicated(seeds)
   ) {
-    stop("seeds must be distinct finite integers.", call. = FALSE)
-  }
-  seeds <- as.integer(seeds)
-
-  ref_draws <- if (is.null(settings$reference_draws)) {
-    4096L
-  } else {
-    settings$reference_draws
-  }
-  check_step_count(ref_draws, "reference_draws", 1L)
-  ref_draws <- as.integer(ref_draws)
-
-  ref_seed <- if (is.null(settings$reference_seed)) {
-    20260405L
-  } else {
-    settings$reference_seed
-  }
-  if (
-    !is.numeric(ref_seed) ||
-      length(ref_seed) != 1L ||
-      !is.finite(ref_seed) ||
-      ref_seed != floor(ref_seed) ||
-      abs(ref_seed) > .Machine$integer.max
-  ) {
-    stop("reference_seed must be a finite integer.", call. = FALSE)
-  }
-  ref_seed <- as.integer(ref_seed)
-
-  k_thr <- if (is.null(settings$psis_k_threshold)) {
-    0.7
-  } else {
-    settings$psis_k_threshold
-  }
-  if (
-    !is.numeric(k_thr) || length(k_thr) != 1L || !is.finite(k_thr) || k_thr <= 0
-  ) {
-    stop("psis_k_threshold must be a positive finite scalar.", call. = FALSE)
+    cli::cli_abort(
+      "{.arg seeds} must contain distinct finite integers.",
+      call = call
+    )
   }
 
-  ess_frac <- if (is.null(settings$smc_ess_fraction)) {
-    0.5
-  } else {
-    settings$smc_ess_fraction
+  ref_draws <- check_step_count(
+    settings$reference_draws %||% 4096L,
+    "reference_draws",
+    1L,
+    call = call
+  )
+  ref_seed <- check_seed(
+    settings$reference_seed %||% 20260405L,
+    arg = "reference_seed",
+    call = call
+  )
+  if (is.null(ref_seed)) {
+    cli::cli_abort(
+      "{.arg reference_seed} must be a finite integer.",
+      call = call
+    )
   }
-  if (
-    !is.numeric(ess_frac) ||
-      length(ess_frac) != 1L ||
-      !is.finite(ess_frac) ||
-      ess_frac <= 0 ||
-      ess_frac > 1
-  ) {
-    stop("smc_ess_fraction must lie in (0, 1].", call. = FALSE)
-  }
-
-  mh_steps <- if (is.null(settings$smc_mh_steps)) {
-    10L
-  } else {
-    settings$smc_mh_steps
-  }
-  check_step_count(mh_steps, "smc_mh_steps", 1L)
-  mh_steps <- as.integer(mh_steps)
-
-  prior_spec <- validate_nig_prior_settings(settings$prior)
+  k_thr <- check_positive_scalar(
+    settings$psis_k_threshold %||% 0.7,
+    arg = "psis_k_threshold",
+    call = call
+  )
+  ess_frac <- check_probability_scalar(
+    settings$smc_ess_fraction %||% 0.5,
+    closed_right = TRUE,
+    arg = "smc_ess_fraction",
+    call = call
+  )
+  mh_steps <- check_step_count(
+    settings$smc_mh_steps %||% 10L,
+    "smc_mh_steps",
+    1L,
+    call = call
+  )
 
   list(
     orders = orders,
     methods = methods,
     budgets = budgets,
-    seeds = seeds,
+    seeds = as.integer(seeds),
     reference_draws = ref_draws,
     reference_seed = ref_seed,
-    psis_k_threshold = as.numeric(k_thr),
-    smc_ess_fraction = as.numeric(ess_frac),
+    psis_k_threshold = k_thr,
+    smc_ess_fraction = ess_frac,
     smc_mh_steps = mh_steps,
-    prior = prior_spec
+    prior = validate_nig_prior_settings(settings$prior)
   )
 }
 
@@ -280,288 +249,237 @@ build_psis_smc_jobs <- function(cfg) {
   jobs
 }
 
-evaluate_psis_smc_job <- function(specification, context) {
-  t_job_start <- proc.time()[["elapsed"]]
-  method <- specification$method
-  budget <- as.integer(specification$budget)
-  seed <- as.integer(specification$seed)
-  p <- as.integer(specification$order)
-  key <- as.character(p)
-  is_ref <- isTRUE(specification$is_reference)
-
-  design <- context$design
-  stages <- context$stages
-  horizons <- context$horizons
-  n_horizons <- length(horizons)
-  n_stages <- length(stages)
-  prior_p <- context$priors[[key]]
-  exact_posts <- context$exact_posteriors[[key]]
-  exact_sums <- context$exact_summaries[[key]]
-
-  stages_diag <- vector("list", n_stages)
-  stages_scored <- vector("list", n_stages)
-
+init_psis_smc_stage1 <- function(
+  method,
+  budget,
+  post_s,
+  st_seed,
+  specification,
+  st_num,
+  p,
+  seed,
+  is_ref
+) {
+  t0 <- proc.time()[["elapsed"]]
   state <- NULL
-  for (s_idx in seq_len(n_stages)) {
-    stage <- stages[[s_idx]]
-    st_num <- stage$number
-    post_s <- exact_posts[[s_idx]]
-    ex_sum_s <- exact_sums[[s_idx]]
-    st_seed0 <- psis_smc_stage_seed(seed, p, st_num, 0L)
-    st_seed1 <- psis_smc_stage_seed(seed, p, st_num, 1L)
-
-    if (s_idx == 1L) {
-      t0 <- proc.time()[["elapsed"]]
-      if (method %in% c("exact", "exact_ref")) {
-        cur_draws <- draw_nig_posterior(post_s, nsim = budget, seed = st_seed0)
-        cur_weights <- rep(1 / budget, budget)
-        ll_sec <- 0
-        ref_sec <- proc.time()[["elapsed"]] - t0
-        rej_sec <- 0
-        hist_ll_sec <- 0
-      } else if (method == "psis") {
-        state <- psis_init(post_s, nsim = budget, seed = st_seed0)
-        cur_draws <- state$draws
-        cur_weights <- state$weights
-        ll_sec <- 0
-        ref_sec <- proc.time()[["elapsed"]] - t0
-        rej_sec <- 0
-        hist_ll_sec <- 0
-      } else {
-        state <- smc_init(post_s, n_particles = budget, seed = st_seed0)
-        cur_draws <- state$draws
-        cur_weights <- state$weights
-        ll_sec <- 0
-        ref_sec <- proc.time()[["elapsed"]] - t0
-        rej_sec <- 0
-        hist_ll_sec <- 0
-      }
-      st_diag <- data.frame(
-        job_id = specification$job_id,
-        method = method,
-        budget = budget,
-        seed = seed,
-        order = p,
-        is_reference = is_ref,
-        stage = st_num,
-        n_fit = post_s$n,
-        n_new = post_s$n,
-        pareto_k_trigger = if (method == "psis") 0 else NA_real_,
-        pareto_k_evaluated = if (method == "psis") 0 else NA_real_,
-        psis_n_eff = if (method == "psis") as.numeric(budget) else NA_real_,
-        ess_pre = as.numeric(budget),
-        ess_evaluated = as.numeric(budget),
-        refreshed = FALSE,
-        resampled = FALSE,
-        rejuvenated = FALSE,
-        acceptance_rate = NA_real_,
-        unique_particles = budget,
-        historical_likelihood_evals = 0,
-        ll_seconds = ll_sec,
-        refresh_seconds = ref_sec,
-        rejuvenation_seconds = rej_sec,
-        historical_likelihood_seconds = hist_ll_sec
-      )
-    } else {
-      new_idx <- context$stage_new_idx[[s_idx]]
-      resp_new <- design$response[new_idx]
-      lags_new <- design$lags[new_idx, seq_len(p), drop = FALSE]
-      n_new <- length(new_idx)
-
-      if (method %in% c("exact", "exact_ref")) {
-        t0 <- proc.time()[["elapsed"]]
-        cur_draws <- draw_nig_posterior(post_s, nsim = budget, seed = st_seed1)
-        cur_weights <- rep(1 / budget, budget)
-        ref_sec <- proc.time()[["elapsed"]] - t0
-        st_diag <- data.frame(
-          job_id = specification$job_id,
-          method = method,
-          budget = budget,
-          seed = seed,
-          order = p,
-          is_reference = is_ref,
-          stage = st_num,
-          n_fit = post_s$n,
-          n_new = n_new,
-          pareto_k_trigger = NA_real_,
-          pareto_k_evaluated = NA_real_,
-          psis_n_eff = NA_real_,
-          ess_pre = NA_real_,
-          ess_evaluated = as.numeric(budget),
-          refreshed = TRUE,
-          resampled = FALSE,
-          rejuvenated = FALSE,
-          acceptance_rate = NA_real_,
-          unique_particles = budget,
-          historical_likelihood_evals = 0,
-          ll_seconds = 0,
-          refresh_seconds = ref_sec,
-          rejuvenation_seconds = 0,
-          historical_likelihood_seconds = 0
-        )
-      } else if (method == "psis") {
-        upd <- psis_update_stage(
-          state = state,
-          response_new = resp_new,
-          lags_new = lags_new,
-          exact_posterior = post_s,
-          k_threshold = context$psis_k_threshold,
-          seed = st_seed1
-        )
-        state <- upd$state
-        cur_draws <- state$draws
-        cur_weights <- state$weights
-        dg <- upd$diagnostics
-        st_diag <- data.frame(
-          job_id = specification$job_id,
-          method = method,
-          budget = budget,
-          seed = seed,
-          order = p,
-          is_reference = is_ref,
-          stage = st_num,
-          n_fit = post_s$n,
-          n_new = n_new,
-          pareto_k_trigger = dg$pareto_k_trigger,
-          pareto_k_evaluated = dg$pareto_k_evaluated,
-          psis_n_eff = dg$psis_n_eff,
-          ess_pre = dg$raw_ess,
-          ess_evaluated = dg$ess_evaluated,
-          refreshed = dg$refreshed,
-          resampled = FALSE,
-          rejuvenated = FALSE,
-          acceptance_rate = NA_real_,
-          unique_particles = sum(cur_weights > 0),
-          historical_likelihood_evals = 0,
-          ll_seconds = dg$ll_seconds,
-          refresh_seconds = dg$refresh_seconds,
-          rejuvenation_seconds = 0,
-          historical_likelihood_seconds = 0
-        )
-      } else {
-        rej_kind <- if (method == "smc_conjugate") "conjugate" else "mh"
-        hist_idx <- if (rej_kind == "mh") {
-          context$stage_hist_idx[[s_idx]]
-        } else {
-          NULL
-        }
-        upd <- smc_update_stage(
-          state = state,
-          response_new = resp_new,
-          lags_new = lags_new,
-          response_hist = if (rej_kind == "mh") {
-            design$response[hist_idx]
-          } else {
-            NULL
-          },
-          lags_hist = if (rej_kind == "mh") {
-            design$lags[hist_idx, seq_len(p), drop = FALSE]
-          } else {
-            NULL
-          },
-          prior = prior_p,
-          exact_posterior = if (rej_kind == "conjugate") post_s else NULL,
-          rejuvenation = rej_kind,
-          ess_fraction = context$smc_ess_fraction,
-          n_mh_steps = context$smc_mh_steps,
-          seed = st_seed1
-        )
-        state <- upd$state
-        cur_draws <- state$draws
-        cur_weights <- state$weights
-        dg <- upd$diagnostics
-        st_diag <- data.frame(
-          job_id = specification$job_id,
-          method = method,
-          budget = budget,
-          seed = seed,
-          order = p,
-          is_reference = is_ref,
-          stage = st_num,
-          n_fit = post_s$n,
-          n_new = n_new,
-          pareto_k_trigger = NA_real_,
-          pareto_k_evaluated = NA_real_,
-          psis_n_eff = NA_real_,
-          ess_pre = dg$ess_pre,
-          ess_evaluated = dg$ess_post,
-          refreshed = FALSE,
-          resampled = dg$resampled,
-          rejuvenated = dg$rejuvenated,
-          acceptance_rate = dg$acceptance_rate,
-          unique_particles = dg$unique_particles,
-          historical_likelihood_evals = dg$historical_likelihood_evals,
-          ll_seconds = dg$ll_seconds,
-          refresh_seconds = 0,
-          rejuvenation_seconds = dg$rejuvenation_seconds,
-          historical_likelihood_seconds = dg$historical_likelihood_seconds
-        )
-      }
-    }
-
-    approx_sum <- weighted_posterior_summary(
-      cur_draws$beta,
-      cur_draws$sigma2,
-      weights = cur_weights
-    )
-    post_err <- compare_posterior_summaries(approx_sum, ex_sum_s)
-
-    act_s <- context$stage_actual[[s_idx]]
-    t_pred <- proc.time()[["elapsed"]]
-    fc <- forecast_weighted_gaussian_ar(
-      draws = cur_draws,
-      weights = cur_weights,
-      history = context$history[stage$rows, seq_len(p), drop = FALSE],
-      horizons = horizons,
-      future_xreg = NULL,
-      observed = act_s$actual,
-      transformation = "identity",
-      scale = NULL,
-      df = post_s$df
-    )
-    pred_sec <- proc.time()[["elapsed"]] - t_pred
-
-    if (isTRUE(fc$divergent)) {
-      st_diag$eligible <- FALSE
-      st_diag$reason <- "divergent_simulation"
-      st_diag$prediction_seconds <- pred_sec
-      st_diag <- cbind(st_diag, post_err)
-      stages_diag[[s_idx]] <- st_diag
-      stages_scored[[s_idx]] <- NULL
-      next
-    }
-
-    scored <- cbind(target_row = act_s$target_rows, fc$scores)
-    unavailable <- !as.vector(t(is.finite(fc$mean)))
-    if (any(unavailable)) {
-      scored[unavailable, c("me", "mae", "mse", "gmse")] <- NA_real_
-    }
-    st_diag$eligible <- TRUE
-    st_diag$reason <- NA_character_
-    st_diag$prediction_seconds <- pred_sec
-    st_diag <- cbind(st_diag, post_err)
-    stages_diag[[s_idx]] <- st_diag
-    stages_scored[[s_idx]] <- scored
+  if (method %in% c("exact", "exact_ref")) {
+    cur_draws <- draw_nig_posterior(post_s, nsim = budget, seed = st_seed)
+    cur_weights <- rep(1 / budget, budget)
+  } else if (method == "psis") {
+    state <- psis_init(post_s, nsim = budget, seed = st_seed)
+    cur_draws <- state$draws
+    cur_weights <- state$weights
+  } else {
+    state <- smc_init(post_s, n_particles = budget, seed = st_seed)
+    cur_draws <- state$draws
+    cur_weights <- state$weights
   }
-
-  diag_df <- as.data.frame(data.table::rbindlist(stages_diag, fill = TRUE))
-  eligible <- all(diag_df$eligible)
-  mem <- process_memory_mib()
-  total_elapsed <- proc.time()[["elapsed"]] - t_job_start
-
-  post_stages <- diag_df[diag_df$stage > min(diag_df$stage), , drop = FALSE]
-  acc_vals <- post_stages$acceptance_rate[is.finite(
-    post_stages$acceptance_rate
-  )]
-  pk_vals <- diag_df$pareto_k_trigger[is.finite(diag_df$pareto_k_trigger)]
-  job_summary <- data.frame(
+  ref_sec <- proc.time()[["elapsed"]] - t0
+  diag_row <- data.frame(
     job_id = specification$job_id,
     method = method,
     budget = budget,
     seed = seed,
     order = p,
     is_reference = is_ref,
-    eligible = eligible,
+    stage = st_num,
+    n_fit = post_s$n,
+    n_new = post_s$n,
+    pareto_k_trigger = if (method == "psis") 0 else NA_real_,
+    pareto_k_evaluated = if (method == "psis") 0 else NA_real_,
+    psis_n_eff = if (method == "psis") as.numeric(budget) else NA_real_,
+    ess_pre = as.numeric(budget),
+    ess_evaluated = as.numeric(budget),
+    refreshed = FALSE,
+    resampled = FALSE,
+    rejuvenated = FALSE,
+    acceptance_rate = NA_real_,
+    unique_particles = budget,
+    historical_likelihood_evals = 0,
+    ll_seconds = 0,
+    refresh_seconds = ref_sec,
+    rejuvenation_seconds = 0,
+    historical_likelihood_seconds = 0
+  )
+  list(state = state, draws = cur_draws, weights = cur_weights, diag = diag_row)
+}
+
+step_psis_smc_stage <- function(
+  method,
+  state,
+  budget,
+  p,
+  s_idx,
+  st_num,
+  st_seed,
+  post_s,
+  prior_p,
+  context,
+  specification,
+  seed,
+  is_ref
+) {
+  design <- context$design
+  new_idx <- context$stage_new_idx[[s_idx]]
+  resp_new <- design$response[new_idx]
+  lags_new <- design$lags[new_idx, seq_len(p), drop = FALSE]
+  n_new <- length(new_idx)
+
+  if (method %in% c("exact", "exact_ref")) {
+    t0 <- proc.time()[["elapsed"]]
+    cur_draws <- draw_nig_posterior(post_s, nsim = budget, seed = st_seed)
+    cur_weights <- rep(1 / budget, budget)
+    ref_sec <- proc.time()[["elapsed"]] - t0
+    st_diag <- data.frame(
+      job_id = specification$job_id,
+      method = method,
+      budget = budget,
+      seed = seed,
+      order = p,
+      is_reference = is_ref,
+      stage = st_num,
+      n_fit = post_s$n,
+      n_new = n_new,
+      pareto_k_trigger = NA_real_,
+      pareto_k_evaluated = NA_real_,
+      psis_n_eff = NA_real_,
+      ess_pre = NA_real_,
+      ess_evaluated = as.numeric(budget),
+      refreshed = TRUE,
+      resampled = FALSE,
+      rejuvenated = FALSE,
+      acceptance_rate = NA_real_,
+      unique_particles = budget,
+      historical_likelihood_evals = 0,
+      ll_seconds = 0,
+      refresh_seconds = ref_sec,
+      rejuvenation_seconds = 0,
+      historical_likelihood_seconds = 0
+    )
+    return(list(
+      state = state,
+      draws = cur_draws,
+      weights = cur_weights,
+      diag = st_diag
+    ))
+  }
+
+  if (method == "psis") {
+    upd <- psis_update_stage(
+      state = state,
+      response_new = resp_new,
+      lags_new = lags_new,
+      exact_posterior = post_s,
+      k_threshold = context$psis_k_threshold,
+      seed = st_seed
+    )
+    state <- upd$state
+    dg <- upd$diagnostics
+    st_diag <- data.frame(
+      job_id = specification$job_id,
+      method = method,
+      budget = budget,
+      seed = seed,
+      order = p,
+      is_reference = is_ref,
+      stage = st_num,
+      n_fit = post_s$n,
+      n_new = n_new,
+      pareto_k_trigger = dg$pareto_k_trigger,
+      pareto_k_evaluated = dg$pareto_k_evaluated,
+      psis_n_eff = dg$psis_n_eff,
+      ess_pre = dg$raw_ess,
+      ess_evaluated = dg$ess_evaluated,
+      refreshed = dg$refreshed,
+      resampled = FALSE,
+      rejuvenated = FALSE,
+      acceptance_rate = NA_real_,
+      unique_particles = sum(state$weights > 0),
+      historical_likelihood_evals = 0,
+      ll_seconds = dg$ll_seconds,
+      refresh_seconds = dg$refresh_seconds,
+      rejuvenation_seconds = 0,
+      historical_likelihood_seconds = 0
+    )
+    return(list(
+      state = state,
+      draws = state$draws,
+      weights = state$weights,
+      diag = st_diag
+    ))
+  }
+
+  rej_kind <- if (method == "smc_conjugate") "conjugate" else "mh"
+  hist_idx <- if (rej_kind == "mh") context$stage_hist_idx[[s_idx]] else NULL
+  upd <- smc_update_stage(
+    state = state,
+    response_new = resp_new,
+    lags_new = lags_new,
+    response_hist = if (rej_kind == "mh") design$response[hist_idx] else NULL,
+    lags_hist = if (rej_kind == "mh") {
+      design$lags[hist_idx, seq_len(p), drop = FALSE]
+    } else {
+      NULL
+    },
+    prior = prior_p,
+    exact_posterior = if (rej_kind == "conjugate") post_s else NULL,
+    rejuvenation = rej_kind,
+    ess_fraction = context$smc_ess_fraction,
+    n_mh_steps = context$smc_mh_steps,
+    seed = st_seed
+  )
+  state <- upd$state
+  dg <- upd$diagnostics
+  st_diag <- data.frame(
+    job_id = specification$job_id,
+    method = method,
+    budget = budget,
+    seed = seed,
+    order = p,
+    is_reference = is_ref,
+    stage = st_num,
+    n_fit = post_s$n,
+    n_new = n_new,
+    pareto_k_trigger = NA_real_,
+    pareto_k_evaluated = NA_real_,
+    psis_n_eff = NA_real_,
+    ess_pre = dg$ess_pre,
+    ess_evaluated = dg$ess_post,
+    refreshed = FALSE,
+    resampled = dg$resampled,
+    rejuvenated = dg$rejuvenated,
+    acceptance_rate = dg$acceptance_rate,
+    unique_particles = dg$unique_particles,
+    historical_likelihood_evals = dg$historical_likelihood_evals,
+    ll_seconds = dg$ll_seconds,
+    refresh_seconds = 0,
+    rejuvenation_seconds = dg$rejuvenation_seconds,
+    historical_likelihood_seconds = dg$historical_likelihood_seconds
+  )
+  list(
+    state = state,
+    draws = state$draws,
+    weights = state$weights,
+    diag = st_diag
+  )
+}
+
+summarize_psis_smc_job <- function(specification, diag_df, total_elapsed) {
+  n_stages <- nrow(diag_df)
+  mem <- process_memory_mib()
+  post_stages <- diag_df[diag_df$stage > min(diag_df$stage), , drop = FALSE]
+  acc_vals <- post_stages$acceptance_rate[is.finite(
+    post_stages$acceptance_rate
+  )]
+  pk_vals <- diag_df$pareto_k_trigger[is.finite(diag_df$pareto_k_trigger)]
+  data.frame(
+    job_id = specification$job_id,
+    method = specification$method,
+    budget = as.integer(specification$budget),
+    seed = as.integer(specification$seed),
+    order = as.integer(specification$order),
+    is_reference = isTRUE(specification$is_reference),
+    eligible = all(diag_df$eligible),
     n_stages = n_stages,
     n_refreshes = sum(post_stages$refreshed),
     n_resamples = sum(post_stages$resampled),
@@ -592,12 +510,121 @@ evaluate_psis_smc_job <- function(specification, context) {
     worker_rss_mib = mem[["rss_mib"]],
     worker_peak_rss_mib = mem[["peak_rss_mib"]]
   )
+}
 
-  metrics <- if (eligible) {
+evaluate_psis_smc_job <- function(specification, context) {
+  t_job_start <- proc.time()[["elapsed"]]
+  method <- specification$method
+  budget <- as.integer(specification$budget)
+  seed <- as.integer(specification$seed)
+  p <- as.integer(specification$order)
+  key <- as.character(p)
+  is_ref <- isTRUE(specification$is_reference)
+
+  stages <- context$stages
+  horizons <- context$horizons
+  n_stages <- length(stages)
+  prior_p <- context$priors[[key]]
+  exact_posts <- context$exact_posteriors[[key]]
+  exact_sums <- context$exact_summaries[[key]]
+
+  stages_diag <- vector("list", n_stages)
+  stages_scored <- vector("list", n_stages)
+
+  state <- NULL
+  for (s_idx in seq_len(n_stages)) {
+    stage <- stages[[s_idx]]
+    st_num <- stage$number
+    post_s <- exact_posts[[s_idx]]
+    ex_sum_s <- exact_sums[[s_idx]]
+    step_res <- if (s_idx == 1L) {
+      init_psis_smc_stage1(
+        method = method,
+        budget = budget,
+        post_s = post_s,
+        st_seed = psis_smc_stage_seed(seed, p, st_num, 0L),
+        specification = specification,
+        st_num = st_num,
+        p = p,
+        seed = seed,
+        is_ref = is_ref
+      )
+    } else {
+      step_psis_smc_stage(
+        method = method,
+        state = state,
+        budget = budget,
+        p = p,
+        s_idx = s_idx,
+        st_num = st_num,
+        st_seed = psis_smc_stage_seed(seed, p, st_num, 1L),
+        post_s = post_s,
+        prior_p = prior_p,
+        context = context,
+        specification = specification,
+        seed = seed,
+        is_ref = is_ref
+      )
+    }
+    state <- step_res$state
+    cur_draws <- step_res$draws
+    cur_weights <- step_res$weights
+    st_diag <- step_res$diag
+
+    approx_sum <- weighted_posterior_summary(
+      cur_draws$beta,
+      cur_draws$sigma2,
+      weights = cur_weights
+    )
+    post_err <- compare_posterior_summaries(approx_sum, ex_sum_s)
+
+    act_s <- context$stage_actual[[s_idx]]
+    t_pred <- proc.time()[["elapsed"]]
+    fc <- forecast_weighted_gaussian_ar(
+      draws = cur_draws,
+      weights = cur_weights,
+      history = context$history[stage$rows, seq_len(p), drop = FALSE],
+      horizons = horizons,
+      future_xreg = NULL,
+      observed = act_s$actual,
+      transformation = "identity",
+      scale = NULL,
+      df = post_s$df
+    )
+    pred_sec <- proc.time()[["elapsed"]] - t_pred
+
+    if (isTRUE(fc$divergent)) {
+      st_diag$eligible <- FALSE
+      st_diag$reason <- "divergent_simulation"
+      st_diag$prediction_seconds <- pred_sec
+      stages_diag[[s_idx]] <- cbind(st_diag, post_err)
+      stages_scored[[s_idx]] <- NULL
+      next
+    }
+
+    scored <- cbind(target_row = act_s$target_rows, fc$scores)
+    unavailable <- !as.vector(t(is.finite(fc$mean)))
+    if (any(unavailable)) {
+      scored[unavailable, c("me", "mae", "mse", "gmse")] <- NA_real_
+    }
+    st_diag$eligible <- TRUE
+    st_diag$reason <- NA_character_
+    st_diag$prediction_seconds <- pred_sec
+    stages_diag[[s_idx]] <- cbind(st_diag, post_err)
+    stages_scored[[s_idx]] <- scored
+  }
+
+  diag_df <- as.data.frame(data.table::rbindlist(stages_diag, fill = TRUE))
+  total_elapsed <- proc.time()[["elapsed"]] - t_job_start
+  job_summary <- summarize_psis_smc_job(specification, diag_df, total_elapsed)
+
+  metrics <- if (job_summary$eligible) {
     scored_all <- data.table::rbindlist(stages_scored)
     data.table::setorderv(scored_all, "target_row")
     if (!identical(scored_all$target_row, seq_len(nrow(context$targets)))) {
-      stop("PSIS/SMC job did not preserve common validation target rows.")
+      cli::cli_abort(
+        "PSIS/SMC job did not preserve common validation target rows."
+      )
     }
     aggregate_lfo_metrics(
       scored_all,
@@ -1088,20 +1115,13 @@ run_replacebg_psis_smc <- function(
   manifest,
   workers = 1L
 ) {
-  reference <- utils::read.csv(manifest)
-  reference <- reference[reference$sample == "full", ]
-  cohort <- frozen$full
-  hash <- replacebg_pilot_fingerprint(replacebg_origin_keys(cohort$origins))
-  if (
-    nrow(reference) != 1L ||
-      !identical(
-        reference$cohort_md5,
-        replacebg_pilot_fingerprint(cohort$data)
-      ) ||
-      !identical(reference$origin_keys_md5, hash)
-  ) {
-    stop("PSIS/SMC benchmark requires the frozen ReplaceBG replication sample.")
-  }
+  verified <- verify_replacebg_frozen_cohort(
+    frozen,
+    manifest,
+    label = "PSIS/SMC benchmark"
+  )
+  reference <- verified$reference
+  cohort <- verified$cohort
 
   res <- evaluate_psis_smc_lfo(
     data = cohort$data,
@@ -1111,26 +1131,14 @@ run_replacebg_psis_smc <- function(
     expected_initial_n = reference$initial_eligible_transitions
   )
 
-  prefixes <- res$prefixes[
-    res$origins,
-    on = c("dataset", "participant_id", "stage" = "lfo_stage")
-  ]
-  diag <- res$stage_diagnostics
-  first <- diag$stage == min(diag$stage)
-  if (
-    !identical(
-      replacebg_origin_keys(res$origins),
-      replacebg_origin_keys(cohort$origins)
-    ) ||
-      anyNA(prefixes$prefix_end) ||
-      any(prefixes$prefix_end >= prefixes$timestamp) ||
-      any(diag$n_fit[first] != reference$initial_eligible_transitions)
-  ) {
-    stop(
-      "PSIS/SMC benchmark violated frozen cohort or LFO prefix cutoffs.",
-      call. = FALSE
-    )
-  }
+  verify_replacebg_lfo_result(
+    res,
+    cohort,
+    reference,
+    label = "PSIS/SMC benchmark",
+    diagnostics = res$stage_diagnostics,
+    check_unique_model_stage = FALSE
+  )
 
   list(
     cohort = reference,
@@ -1156,8 +1164,6 @@ run_replacebg_psis_smc <- function(
 write_replacebg_psis_smc_outputs <- function(result, output_dir) {
   dir.create(output_dir, recursive = TRUE, showWarnings = FALSE)
   paths <- file.path(output_dir, paste0(names(result), ".csv"))
-  for (i in seq_along(paths)) {
-    data.table::fwrite(result[[i]], paths[i])
-  }
+  purrr::walk2(result, paths, data.table::fwrite)
   paths
 }

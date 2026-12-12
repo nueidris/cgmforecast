@@ -82,7 +82,7 @@ audit_data <- function(train_path, test_path, output_dir, allowed_sources) {
       na = ""
     )
   }
-  schemas <- lapply(names(paths), function(split) {
+  schemas <- purrr::map(names(paths), \(split) {
     schema <- query(paste("DESCRIBE SELECT * FROM", split))
     data.frame(
       split = split,
@@ -91,7 +91,7 @@ audit_data <- function(train_path, test_path, output_dir, allowed_sources) {
       stringsAsFactors = FALSE
     )
   })
-  save_table(do.call(rbind, schemas), "schema.csv")
+  save_table(rlang::inject(vctrs::vec_rbind(!!!schemas)), "schema.csv")
   save_table(membership, "source_membership.csv")
   files <- data.frame(
     split = names(paths),
@@ -131,7 +131,7 @@ audit_data <- function(train_path, test_path, output_dir, allowed_sources) {
     ))
     data.frame(split = split, result, check.names = FALSE)
   })
-  save_table(do.call(rbind, inventory), "inventory.csv")
+  save_table(rlang::inject(vctrs::vec_rbind(!!!inventory)), "inventory.csv")
   overlap <- query(paste(
     "WITH a AS (SELECT DISTINCT source_file, id FROM public_train",
     "WHERE source_file IS NOT NULL AND id IS NOT NULL),",
