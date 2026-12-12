@@ -130,3 +130,64 @@ does not assert uniqueness or a global maximum outside those bounds.
 The resulting scale is fixed at every validation stage. Within each fitted
 process, one fixed transformation and one set of fitted AR coefficients
 supply all four horizons.
+
+## Stage 8: Bayesian Gaussian and Softplus ARMA/ARMAX
+
+Conditional on working-scale glucose $Z_{i,t} = T(Y_{i,t})$ (`identity` or
+`softplus` with frozen initial-training profiled scale $a^\star > 0$; `log`
+excluded), contiguous run membership $s(t)$, and exogenous bolus-lag spline
+matrix $X_{t-1}$, the structural ARMAX$(p,q)$ conditional mean and residual
+recursion within each contiguous segment are:
+
+$$
+\mu_t = c + \sum_{j=1}^p \phi_j Z_{t-j} + \beta^\top X_{t-1} + \sum_{j=1}^q \theta_j e_{t-j},
+\qquad e_t = Z_t - \mu_t, \qquad e_t \mid \mathcal{F}_{t-1} \sim \mathcal{N}(0, \sigma^2),
+$$
+
+with pre-run innovations initialized to zero at every segment boundary (`burn_in = 0`).
+All candidate fits share the paired conditional design matrix $D$ of width
+$M = 1 + p + k$ for linear coefficients $\alpha = (c, \phi^\top, \beta^\top)^\top$.
+
+### Reparameterization, invertibility constraint, and priors
+
+1. **QR-orthogonalized linear block:** Let $D = Q R$ be the thin QR
+   factorization of $D$, scaled by $c_N = \sqrt{N - 1}$ so $Q^* = c_N Q$ and
+   $R^* = c_N^{-1} R$. Stan samples in $\gamma = R^* \alpha$, recovering
+   $\alpha = (R^*)^{-1}\gamma$ with linear predictor $D\alpha = Q^*\gamma$.
+2. **Exact Durbin–Levinson invertibility bijection ($q \in \{1, 2, 3\}$):**
+   Moving-average coefficients are parameterized by unconstrained partial-correlation
+   parameters $\kappa \in (-1, 1)^q$ mapped into the open invertibility region
+   $\mathcal{I}_q = \{\theta : 1 + \sum_{j=1}^q \theta_j u^j \neq 0 \ \forall |u| \le 1\}$
+   via Barndorff-Nielsen & Schou / Monahan Durbin–Levinson recursion:
+   - $q = 1$: $\theta_1 = -\kappa_1$, log-Jacobian $\log|\det J| = 0$.
+   - $q = 2$: $\theta_1 = -\kappa_1(1 - \kappa_2)$, $\theta_2 = -\kappa_2$,
+     $\log|\det J| = \log(1 - \kappa_2)$.
+   - $q = 3$: setting $a_{1,2} = \kappa_1(1 - \kappa_2)$ and $a_{2,2} = \kappa_2$,
+     $\theta_1 = -(a_{1,2} - \kappa_3 a_{2,2})$, $\theta_2 = -(a_{2,2} - \kappa_3 a_{1,2})$,
+     $\theta_3 = -\kappa_3$, $\log|\det J| = \log(1 - \kappa_2) + \log(1 - \kappa_3^2)$.
+3. **Prior specification:** Matches Stage 6 NIG on $(\alpha, \sigma^2)$ plus a
+   weakly informative Normal prior restricted to $\mathcal{I}_q$ on $\theta$:
+   $$
+   \sigma^2 \sim \mathrm{InvGamma}(a_0, b_0), \qquad
+   \alpha \mid \sigma^2 \sim \mathcal{N}(m_0, \sigma^2 C_0), \qquad
+   \theta \sim \mathcal{N}(0, s_\theta^2 I_q)\mathbf{1}_{\mathcal{I}_q},
+   $$
+   with configurable defaults `m0 = 0`, diagonal `C0` (`intercept_var = 100`,
+   `ar_var = 10`, `xreg_var = 10`), `ma_sd = 1.0`, `a0 = 2`, `b0 = 25`.
+   AR stationarity (`max(1 / Mod(polyroot(c(1, -phi)))) < 1 - 1e-10`) is monitored
+   diagnostically per posterior draw without parameter clipping.
+
+### Incremental PSIS-LFO-CV and multi-step forecasting
+
+Across expanding LFO stages $s = 1, \ldots, 14$, stage-1 draws come from HMC/NUTS
+(`rstan`, 4 chains, `warmup = 250`, `iter = 762`, `2,048` draws, `metric = "dense_e"`,
+MLE warm-start). At each step $s \ge 2$, cumulative log importance weights accumulate
+exact segment-aware conditional log-likelihood increments over newly revealed prefix
+rows $\Delta_s$ while carrying each segment's trailing $q$ innovations $e_{t-q:t-1}$
+across tranche boundaries. Weight smoothing applies `loo::psis(log_ratios, r_eff = r_eff)`
+with chain-aware `r_eff` (`loo::relative_eff()`), refreshing via Stan HMC whenever
+$\hat{k} > 0.7$. Conditional on each static draw $(\alpha^{(s)}, \theta^{(s)}, \sigma^{2(s)})$
+and causally filtered origin innovations, multi-step latent distributions
+$Z_{t+h} \mid \mathcal{F}_t, \Theta^{(s)} \sim \mathcal{N}(\mu_{t,h}^{(s)}, \sigma_h^{2(s)})$
+use the exact ARMA($\infty$) variance multiplier $\sigma_h^{2(s)} = \sigma^{2(s)}\sum_{k=0}^{h-1}\psi_k^{(s)2}$,
+scored on the original mg/dL scale as Rao–Blackwellized log-sum-exp mixtures.

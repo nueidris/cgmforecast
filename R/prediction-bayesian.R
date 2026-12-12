@@ -107,6 +107,7 @@ bayesian_mixture_score_batch <- function(
   nb <- length(ii)
   if (is.null(weights)) {
     ld <- stats::dnorm(zh, mu, sig, log = TRUE)
+    dim(ld) <- dim(mu)
     log_density <- obs_jac + matrixStats::rowLogSumExps(ld) - log(ncol(ld))
     pit <- rowMeans(stats::pnorm((zh - mu) / sig))
     low <- rowMeans(stats::pnorm((z70 - mu) / sig))
@@ -118,6 +119,7 @@ bayesian_mixture_score_batch <- function(
     sig_p <- sig[, pos, drop = FALSE]
     w_p <- weights[pos]
     ld <- stats::dnorm(zh, mu_p, sig_p, log = TRUE)
+    dim(ld) <- dim(mu_p)
     log_density <- obs_jac +
       matrixStats::rowLogSumExps(ld + rep(log(w_p), each = nb))
     pit <- as.vector(stats::pnorm((zh - mu_p) / sig_p) %*% w_p)

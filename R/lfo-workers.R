@@ -52,7 +52,11 @@ map_lfo_configurations <- function(
       prepared <- mirai::everywhere(
         {
           .libPaths(lib_paths)
-          Sys.setenv(OMP_NUM_THREADS = "1", OPENBLAS_NUM_THREADS = "1")
+          Sys.setenv(
+            OMP_NUM_THREADS = "1",
+            OPENBLAS_NUM_THREADS = "1",
+            STAN_NUM_THREADS = "1"
+          )
           if (!is.null(project)) {
             pkgload::load_all(project, quiet = TRUE)
           }

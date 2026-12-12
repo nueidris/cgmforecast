@@ -1,0 +1,25 @@
+ar_orders: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+ma_orders: [1, 2]
+transformations: [identity, softplus]
+bolus_spline: true
+profile_grid_size: 9
+chains: 4
+warmup: 220
+iter: 540
+reference_warmup: 250
+reference_iter: 762
+adapt_delta: 0.8
+max_treedepth: 10
+metric: dense_e
+k_threshold: 0.7
+batch_size: 128
+particle_chunk: 256
+seed: 20260412
+prior:
+  intercept_var: 100
+  ar_var: 10
+  xreg_var: 10
+  ma_sd: 1.0
+  a0: 2
+  b0: 25
+output_dir: outputs/replacebg-bayesian-arma

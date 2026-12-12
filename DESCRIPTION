@@ -29,9 +29,11 @@ Suggests:
     mirai (>= 2.7.4),
     pak,
     pkgload,
+    posterior,
     renv,
     rmarkdown,
     roxygen2,
+    rstan,
     targets,
     testthat (>= 3.0.0),
     yaml

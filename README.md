@@ -181,3 +181,17 @@ CGMFORECAST_WORKERS=20 Rscript scripts/run-replacebg-psis-smc.R
 
 Results and diagnostics are written to `outputs/replacebg-psis-smc/`. See the
 [PSIS/SMC report](docs/replacebg-psis-smc.md).
+
+Run Stage 8 nonconjugate Bayesian ARMA/ARMAX (`p ∈ {0..12}`, `q ∈ {1..2}`,
+`identity` & frozen `softplus`; Bayesian Gamma-GARMA/X pruned per classical
+deficit) using Stan (`rstan`) and segment-aware PSIS-LFO-CV across `104`
+configurations + `2,048`-draw winner sensitivity verification:
+
+```sh
+Rscript scripts/benchmark-bayesian-arma-workers.R
+CGMFORECAST_WORKERS=16 Rscript scripts/run-replacebg-bayesian-arma.R
+```
+
+Results, Stan convergence summaries, and PSIS refresh diagnostics are written to
+`outputs/replacebg-bayesian-arma/`. See the
+[Bayesian ARMA/X report](docs/replacebg-bayesian-arma.md).
