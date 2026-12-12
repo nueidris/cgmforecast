@@ -118,3 +118,7 @@ multi-step finite moments (`df > h`, `min_df > h`) explicitly. AR/X and
 velocity-SETAR/X run strictly sequentially (`scripts/run-replacebg-bayesian-ar.R`
 and `scripts/run-replacebg-bayesian-setar.R`) to avoid memory contention. See the
 [Bayesian conjugate report](replacebg-bayesian-conjugate.md).
+
+## PSIS-LFO-CV and SMC-IBIS on ordinary Gaussian AR(1–12)
+
+PSIS-LFO-CV and Chopin IBIS/SMC are strictly restricted to ordinary untransformed (`identity`) Gaussian `AR(1..12)` without insulin covariates (`n_xreg = 0`), evaluated on the shared frozen `30,680`–`42,781` paired-transition ReplaceBG cohort so scores and posteriors align directly with exact NIG `Bayes-AR(1..12)`. PSIS uses `loo::psis(log_ratios, r_eff = 1)` with Pareto threshold `k > 0.7`. IBIS resamples systematically when `ESS < 0.5 S` and benchmarks both idealized conjugate refreshes (`smc_conjugate`) and nonconjugate-extensible full-history Random-Walk MH rejuvenation (`smc_mh`, `10` steps in unconstrained `(beta, log sigma2)` with empirical Cholesky scaling `2.38 / sqrt(d + 1)`), recording full cumulative historical likelihood evaluation costs separately from inference and forecasting time. Worker-count memory/swap profiling established `20` `mirai` workers (`6.60 GiB` process-tree RSS, `0.0 MiB` swap delta) as optimal for the `31 GiB` host. See the [PSIS/SMC report](replacebg-psis-smc.md).

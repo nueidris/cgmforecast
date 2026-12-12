@@ -143,14 +143,88 @@ setar_row_min <- function(mat) {
   mat[cbind(seq_len(nrow(mat)), max.col(-mat, ties.method = "first"))]
 }
 
-setar_mixture_quantiles <- function(mu, sig, probs, tol = 5e-4, max_iter = 6L) {
+setar_mixture_quantiles <- function(
+  mu,
+  sig,
+  probs,
+  weights = NULL,
+  tol = 5e-4,
+  max_iter = 6L
+) {
   nb <- nrow(mu)
-  mu_min <- setar_row_min(mu)
-  mu_max <- setar_row_max(mu)
-  sig_min <- setar_row_min(sig)
-  sig_max <- setar_row_max(sig)
-  mu_bar <- rowMeans(mu)
-  sd_tot <- sqrt(rowMeans(sig^2) + rowMeans((mu - mu_bar)^2))
+  if (is.null(weights)) {
+    mu_min <- setar_row_min(mu)
+    mu_max <- setar_row_max(mu)
+    sig_min <- setar_row_min(sig)
+    sig_max <- setar_row_max(sig)
+    mu_bar <- rowMeans(mu)
+    sd_tot <- sqrt(rowMeans(sig^2) + rowMeans((mu - mu_bar)^2))
+    out <- matrix(NA_real_, nrow = nb, ncol = length(probs))
+    for (j in seq_along(probs)) {
+      q <- probs[j]
+      zq <- stats::qnorm(q)
+      lo <- mu_min + (if (zq < 0) sig_max else sig_min) * zq
+      hi <- mu_max + (if (zq < 0) sig_min else sig_max) * zq
+      exact <- hi - lo <= 1e-12 * pmax(1, abs(lo))
+      x <- lo
+      active <- which(!exact)
+      if (length(active)) {
+        x[active] <- pmin(
+          pmax(mu_bar[active] + sd_tot[active] * zq, lo[active]),
+          hi[active]
+        )
+        for (iter in seq_len(max_iter)) {
+          u <- (x[active] - mu[active, , drop = FALSE]) /
+            sig[active, , drop = FALSE]
+          f <- rowMeans(stats::pnorm(u)) - q
+          still <- abs(f) >= tol
+          if (!any(still)) {
+            break
+          }
+          act2 <- active[still]
+          f2 <- f[still]
+          lo[act2] <- ifelse(f2 < 0, x[act2], lo[act2])
+          hi[act2] <- ifelse(f2 > 0, x[act2], hi[act2])
+          df <- rowMeans(
+            stats::dnorm(u[still, , drop = FALSE]) / sig[act2, , drop = FALSE]
+          )
+          xn <- x[act2] - f2 / df
+          bad <- !is.finite(xn) | xn <= lo[act2] | xn >= hi[act2]
+          x[act2] <- ifelse(bad, 0.5 * (lo[act2] + hi[act2]), xn)
+          active <- act2
+        }
+      }
+      out[, j] <- x
+    }
+    return(out)
+  }
+
+  if (
+    !is.numeric(weights) ||
+      length(weights) != ncol(mu) ||
+      any(!is.finite(weights)) ||
+      any(weights < 0) ||
+      abs(sum(weights) - 1) > 1e-8
+  ) {
+    stop(
+      "weights must be a finite nonnegative numeric vector matching ncol(mu) and summing to 1.",
+      call. = FALSE
+    )
+  }
+  weights <- as.numeric(weights) / sum(weights)
+  pos <- which(weights > 0)
+  mu_pos <- mu[, pos, drop = FALSE]
+  sig_pos <- sig[, pos, drop = FALSE]
+  w_pos <- weights[pos]
+  mu_min <- setar_row_min(mu_pos)
+  mu_max <- setar_row_max(mu_pos)
+  sig_min <- setar_row_min(sig_pos)
+  sig_max <- setar_row_max(sig_pos)
+  mu_bar <- as.vector(mu_pos %*% w_pos)
+  sd_tot <- sqrt(
+    as.vector(sig_pos^2 %*% w_pos) +
+      as.vector((mu_pos - mu_bar)^2 %*% w_pos)
+  )
   out <- matrix(NA_real_, nrow = nb, ncol = length(probs))
   for (j in seq_along(probs)) {
     q <- probs[j]
@@ -166,9 +240,9 @@ setar_mixture_quantiles <- function(mu, sig, probs, tol = 5e-4, max_iter = 6L) {
         hi[active]
       )
       for (iter in seq_len(max_iter)) {
-        u <- (x[active] - mu[active, , drop = FALSE]) /
-          sig[active, , drop = FALSE]
-        f <- rowMeans(stats::pnorm(u)) - q
+        u <- (x[active] - mu_pos[active, , drop = FALSE]) /
+          sig_pos[active, , drop = FALSE]
+        f <- as.vector(stats::pnorm(u) %*% w_pos) - q
         still <- abs(f) >= tol
         if (!any(still)) {
           break
@@ -177,8 +251,10 @@ setar_mixture_quantiles <- function(mu, sig, probs, tol = 5e-4, max_iter = 6L) {
         f2 <- f[still]
         lo[act2] <- ifelse(f2 < 0, x[act2], lo[act2])
         hi[act2] <- ifelse(f2 > 0, x[act2], hi[act2])
-        df <- rowMeans(
-          stats::dnorm(u[still, , drop = FALSE]) / sig[act2, , drop = FALSE]
+        df <- as.vector(
+          (stats::dnorm(u[still, , drop = FALSE]) /
+            sig_pos[act2, , drop = FALSE]) %*%
+            w_pos
         )
         xn <- x[act2] - f2 / df
         bad <- !is.finite(xn) | xn <= lo[act2] | xn >= hi[act2]

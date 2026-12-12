@@ -169,3 +169,15 @@ configurations) and velocity-SETAR/X (768 configurations), writing results,
 prior/posterior summaries, and nested Rao–Blackwellized sensitivity tables to
 `outputs/replacebg-bayesian-ar/` and `outputs/replacebg-bayesian-setar/`. See
 the [Bayesian conjugate report](docs/replacebg-bayesian-conjugate.md).
+
+Profile parallel worker memory/swap scaling and run the PSIS-LFO-CV vs.
+SMC-IBIS Gaussian `AR(1–12)` benchmark against the exact NIG conjugate posterior
+sequence (`492` jobs, `5` seeds, budgets `512` & `2,048`, `exact_ref = 4,096`):
+
+```sh
+Rscript scripts/benchmark-psis-smc-workers.R
+CGMFORECAST_WORKERS=20 Rscript scripts/run-replacebg-psis-smc.R
+```
+
+Results and diagnostics are written to `outputs/replacebg-psis-smc/`. See the
+[PSIS/SMC report](docs/replacebg-psis-smc.md).
