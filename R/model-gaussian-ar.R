@@ -62,6 +62,49 @@ add_gaussian_ar_stats <- function(a, b) {
   a
 }
 
+#' Extract a smaller-order subset from Gaussian AR/X sufficient statistics
+#'
+#' @param stats An object returned by [gaussian_ar_stats()].
+#' @param order Integer autoregressive order from `1` through `stats$order`.
+#' @return A `gaussian_ar_stats` object retaining the first `order` AR lags,
+#'   all exogenous columns, and the response column.
+#' @export
+subset_gaussian_ar_stats <- function(stats, order) {
+  if (
+    !inherits(stats, "gaussian_ar_stats") ||
+      !is.numeric(order) ||
+      length(order) != 1L ||
+      !is.finite(order) ||
+      order != floor(order) ||
+      order < 1L ||
+      order > stats$order
+  ) {
+    stop(
+      "Supply Gaussian AR statistics and an order between 1 and stats$order.",
+      call. = FALSE
+    )
+  }
+  order <- as.integer(order)
+  if (order == stats$order) {
+    return(stats)
+  }
+  cols <- c(
+    seq_len(order),
+    if (stats$n_xreg) stats$order + seq_len(stats$n_xreg),
+    stats$order + stats$n_xreg + 1L
+  )
+  structure(
+    list(
+      n = stats$n,
+      center = stats$center[cols],
+      factor = ar_square_root(stats$factor[, cols, drop = FALSE]),
+      order = order,
+      n_xreg = stats$n_xreg
+    ),
+    class = "gaussian_ar_stats"
+  )
+}
+
 #' Fit pooled conditional Gaussian AR/X by QR
 #' @inheritParams gaussian_ar_stats
 #' @param stability_policy `"exclude"` marks nonstationary fits ineligible;

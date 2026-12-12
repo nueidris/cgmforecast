@@ -89,8 +89,8 @@ sensitivity between 512 and 2,048 paths (`0.073–0.088`).
 
 | Stage | Prerequisite and verification |
 | --- | --- |
-| Classical ARMA/X and Gamma-GARMA/X | Baseline pilots are complete. Broader ARMA grids and higher-accuracy Gamma predictive density calculations remain open. |
-| Classical velocity-SETAR/X | Validate 192 distinct order triples with four reusable common-order fits, regime-specific ranks and recursive simulated switching. Benchmark Rao–Blackwellized NLPD precision. |
+| Classical ARMA/X and Gamma-GARMA/X | Full $p \in \{0, \ldots, 12\}$ benchmarks complete ([ARMA/X](replacebg-arma.md), [Gamma-GARMA/X](replacebg-garma.md)). |
+| Classical velocity-SETAR/X | **Complete ([SETAR/X](replacebg-setar.md)).** Evaluated all 192 distinct order triples across 3 scales and both bolus specs (`1,152` configs, `16,128` eligible fits) with nested 512/2,048/4,096 Rao–Blackwellized precision benchmarking on 22 workers (`Softplus-SETARX(3,3,3)` reached 4.495951 macro NLPD at 4,096 paths; `SETAR(11,2,4)` reached 660.96 micro MSE / 922.13 micro gMSE). |
 | Conjugate Gaussian and softplus AR/X, SETAR/X | Verify Normal–Inverse-Gamma batch/sequential equivalence, moment conditions, and static draws held fixed along trajectories. |
 | PSIS and SMC | Benchmark only Gaussian AR(1–12) against the same conjugate posterior sequence. Compare predictive errors, diagnostics, runtime, memory and selection regret. |
 | Later Bayesian models | Resolve conditional innovation/latent-state definitions. Marginalize with HMM or Kalman filters where tractable. |

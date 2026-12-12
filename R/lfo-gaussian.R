@@ -464,14 +464,20 @@ combine_lfo_scores <- function(
       )
     }
   ))
-  pit <- data.table::rbindlist(lapply(seq_along(valid), function(i) {
-    data.table::data.table(
-      model = valid[i],
-      origin_id = targets$origin_id,
-      horizon_steps = targets$horizon_steps,
-      pit = aggregated[[i]]$pit
-    )
-  }))
+  has_pit <- length(aggregated) > 0L &&
+    all(vapply(aggregated, function(x) !is.null(x$pit), logical(1)))
+  pit <- if (has_pit) {
+    data.table::rbindlist(lapply(seq_along(valid), function(i) {
+      data.table::data.table(
+        model = valid[i],
+        origin_id = targets$origin_id,
+        horizon_steps = targets$horizon_steps,
+        pit = aggregated[[i]]$pit
+      )
+    }))
+  } else {
+    NULL
+  }
   list(
     horizon_scores = data.table::rbindlist(horizons),
     patient_scores = data.table::rbindlist(lapply(

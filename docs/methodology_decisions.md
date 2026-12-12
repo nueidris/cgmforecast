@@ -93,3 +93,14 @@ refits every 72 eligible glucose observations per participant. The
 sensitivity subset uses both 72 and 18 with identical origins. Use micro
 NLPD for selection and report macro and within-run participant scores.
 See the [cohort and replication report](replacebg-replication.md).
+
+## Classical velocity-SETAR/X benchmark
+
+Velocity regimes $V_{i,t} = (Y_{i,t-1} - Y_{i,t-4}) / 15$ (`< -2`, `[-2, 2]`,
+`> 2` mg/dL/min) are assigned strictly on the original glucose scale across all
+transformations (`identity`, `log`, `softplus`), with independent regime AR
+orders ($p_1 \in 1..12, p_2 \in 1..4, p_3 \in 1..4$; 192 triples including the
+4 reused common-order triples). Fits use `stability_policy = "allow"` so local
+high-velocity roots ($\rho_2 \approx 1.01$ in `log`) are recorded rather than
+discarded while multi-step simulations check trajectory finiteness cleanly without
+clipping. See the [velocity-SETAR/X report](replacebg-setar.md).

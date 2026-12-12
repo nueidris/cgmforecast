@@ -148,3 +148,10 @@ the full $p \in \{0, \ldots, 12\}$, $q \in \{0, 1, 2\}$ ($p + q > 0$) classical
 [Gamma-GARMA/X benchmark](docs/replacebg-garma.md) (76 configurations). It uses
 the same frozen training cohort and writes validation scores and a 2,048-path
 simulation sensitivity comparison to `outputs/replacebg-garma/`.
+
+Run `CGMFORECAST_WORKERS=22 Rscript scripts/run-replacebg-setar.R` for the
+classical [velocity-SETAR/X benchmark](docs/replacebg-setar.md) across all 192
+distinct three-regime order triples, three transformations (`identity`, `log`,
+`softplus`), and both bolus specifications (1,152 configurations). It writes
+validation scores, common-order selections, and 512/2,048/4,096
+Rao–Blackwellized simulation sensitivity tables to `outputs/replacebg-setar/`.

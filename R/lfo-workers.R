@@ -44,21 +44,28 @@ map_lfo_configurations <- function(
   check_lfo_worker_results(prepared[])
   tasks <- mirai::mirai_map(
     jobs,
-    function(specification) {
-      context <- get("shared_context", envir = globalenv(), inherits = FALSE)
-      name <- get(
-        "configuration_evaluator",
-        envir = globalenv(),
-        inherits = FALSE
-      )
-      utils::getFromNamespace(name, "cgmforecast")(
-        specification,
-        context
-      )
-    },
+    lfo_worker_fn(),
     .compute = compute
   )
   check_lfo_worker_results(tasks[])
+}
+
+lfo_worker_fn <- function() {
+  fn <- function(specification) {
+    context <- get("shared_context", envir = globalenv(), inherits = FALSE)
+    name <- get(
+      "configuration_evaluator",
+      envir = globalenv(),
+      inherits = FALSE
+    )
+    utils::getFromNamespace(name, "cgmforecast")(
+      specification,
+      context
+    )
+  }
+  fn <- utils::removeSource(fn)
+  environment(fn) <- baseenv()
+  fn
 }
 
 check_lfo_worker_results <- function(results) {
