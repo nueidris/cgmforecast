@@ -47,46 +47,59 @@ The sensitivity run re-evaluates the primary micro winner from each
 combination of with/without bolus and with/without MA terms, holding
 the winning order fixed.
 
-The pilot uses $p$ in {0, 1, 4, 5} and $q$ in {0, 1, 2}, excluding
-$p=q=0$. There are 22 configurations including the Gamma-AR/X special
-cases with $q=0$. The primary search uses 512 shared paths and the
-sensitivity calculation uses 2,048 paths. More extensive order and
-simulation grids remain configurable.
+The benchmark evaluates the full AR-order grid $p \in \{0, 1, \ldots, 12\}$
+and $q \in \{0, 1, 2\}$, excluding the null model $p = q = 0$. There are **76
+configurations** (including the Gamma-AR/X special cases with $q = 0$) across
+14 expanding-prefix stages (1,064 main fits). The primary search uses 512
+shared paths and the sensitivity calculation re-evaluates the four micro
+winners at 2,048 paths (56 fits).
 
 Run from the package root using:
 
-    CGMFORECAST_WORKERS=4 Rscript scripts/run-replacebg-garma.R
+    CGMFORECAST_WORKERS=16 Rscript scripts/run-replacebg-garma.R
 
-Outputs in outputs/replacebg-garma/ include the frozen cohort fingerprint,
+Outputs in `outputs/replacebg-garma/` include the frozen cohort fingerprint,
 micro and macro NLPD, MSE, gMSE, horizon and participant scores, filter-fit
-diagnostics and the paired simulation sensitivity table. Candidate
-selection gives the four horizons equal weight.
+diagnostics and the paired simulation sensitivity table. Candidate selection
+gives the four horizons equal weight.
 
 ## Training-validation results
 
-| Bolus terms | MA terms | Winner at 512 paths | Micro NLPD, 512 | Micro NLPD, 2,048 | Micro MSE | Micro gMSE |
-| --- | --- | --- | ---: | ---: | ---: | ---: |
-| No | No | Gamma-GARMA(4,0) | 4.899325 | 4.817604 | 684.72 | 974.32 |
-| No | Yes | Gamma-GARMA(4,2) | 4.899786 | 4.818089 | 685.14 | 975.88 |
-| Four splines | No | Gamma-GARMAX(4,0) | 4.933593 | 4.848481 | 690.00 | 985.30 |
-| Four splines | Yes | Gamma-GARMAX(4,1) | 4.929463 | 4.844489 | 689.87 | 984.99 |
+### Micro-averaged winners (equal weight across horizons)
 
-The selected Gamma models retained their ordering with more paths, but
-their absolute NLPD fell by about 0.082–0.085. At individual horizons the
-largest absolute shift was 0.133. These two resolutions establish
-material simulation sensitivity. The 2,048-path values are a sensitivity
-result, and the small differences among the Gamma models do not establish
-a resolved ranking of the entire candidate grid. All four values remained
-higher than the prior Softplus-AR(4) micro NLPD of 4.516030 at the tested
-resolutions. The exact Gamma predictive means and mean-based losses were
-unchanged across path counts. All scored forecasts had finite means.
+| Bolus terms | MA terms | Selected model | Micro NLPD (512) | Micro NLPD (2,048) | Micro ΔNLPD (512) | Micro MSE | Micro gMSE |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| No | No | Gamma-GARMA(3,0) | 4.890710 | 4.804582 | +0.227290 | 688.37 | 978.53 |
+| No | Yes | Gamma-GARMA(2,1) | 4.895372 | 4.812513 | +0.231952 | 685.22 | 974.80 |
+| Four splines | No | Gamma-GARMAX(3,0) | 4.921006 | 4.833258 | +0.257586 | 693.66 | 989.89 |
+| Four splines | Yes | Gamma-GARMAX(4,2) | 4.926512 | 4.843425 | +0.263092 | 690.02 | 985.16 |
 
-The main run evaluated 308 fits. Fourteen optimizer iteration-limit
-failures across three configurations made those configurations ineligible
-for selection. The 56 sensitivity fits for the selected configurations
-were all eligible. On four workers, the main grid took 210.48 seconds and
-the sensitivity check took 84.76 seconds. Total wall clock was 297.18
-seconds. The formula, likelihood gradient, Gamma GLM reduction,
-one-step distribution, analytical forecast mean and paired LFO grid
-all had synthetic checks. The fresh spline smoke pipeline completed
-and the built package passed R CMD check.
+### Macro-averaged winners (equal weight across participants and horizons)
+
+| Bolus terms | MA terms | Selected model | Macro NLPD (512) | Macro NLPD (2,048) | Macro ΔNLPD (512) | Macro MSE | Macro gMSE |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| No | No | Gamma-GARMA(3,0) | 4.850004 | 4.775206 | +0.212390 | 660.08 | 954.46 |
+| No | Yes | Gamma-GARMA(2,1) | 4.856798 | 4.784039 | +0.219184 | 657.95 | 952.72 |
+| Four splines | No | Gamma-GARMAX(3,0) | 4.869869 | 4.793326 | +0.232255 | 659.76 | 957.44 |
+| Four splines | Yes | Gamma-GARMAX(4,2) | 4.877770 | 4.804650 | +0.240156 | 657.60 | 955.69 |
+
+Restoring the full $p \in \{0, \ldots, 12\}$ grid shifted all four winners to
+`Gamma-GARMA(3,0)`, `Gamma-GARMA(2,1)`, `Gamma-GARMAX(3,0)`, and
+`Gamma-GARMAX(4,2)` (identical across micro and macro NLPD). Increasing path
+count from 512 to 2,048 preserved the exact winner ordering, lowered
+equal-horizon micro NLPD by 0.083–0.088 (max single-horizon shift 0.146) and
+macro NLPD by 0.073–0.077 (max single-horizon shift 0.119), and left the exact
+analytical Gamma predictive means, MSE, and gMSE unchanged. All scored
+forecasts had finite means (`0` unavailable means). All four models remained
+well above Softplus-AR(4) (micro NLPD 4.516030, micro MSE 669.62, micro gMSE
+938.19) and Softplus-ARMAX(12,1) (macro NLPD 4.500322, macro MSE 638.05, macro
+gMSE 909.58) on every metric.
+
+The main run evaluated **1,064 fits** across 76 configurations: 980 fits were
+eligible and 84 `optimization_failed` fits across 22 configurations rendered
+those 22 configurations ineligible for selection (54 of 76 configurations fully
+eligible across all 14 stages). All 56 sensitivity fits at 2,048 paths were
+eligible. On 16 workers, the main grid took **518.48 seconds** and the
+sensitivity check took **126.24 seconds** (total **644.72 seconds**, 10m 45s).
+The package suite passed 375 expectations (1 opt-in parallel skip) and
+`R CMD check --no-manual` reported `Status: OK`.

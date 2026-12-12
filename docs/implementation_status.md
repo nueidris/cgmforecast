@@ -36,12 +36,17 @@ the working choice. See the [cohort and replication report](replacebg-replicatio
 The [paired transformation comparison](replacebg-transformations.md)
 used the same frozen cohort and cadence. Softplus improved average micro
 NLPD over identity in both families. Log scored worse.
-The [classical ARMA/X pilot](replacebg-arma.md) used the same frozen origins
-and evaluated 48 configurations. Its selected models had slightly higher
-micro NLPD than the corresponding AR/X representatives.
-The [Gamma-GARMA/X pilot](replacebg-garma.md) evaluated 22 configurations,
-including the Gamma-AR/X special cases. Its NLPD showed material
-Monte Carlo sensitivity between 512 and 2,048 paths.
+The [classical ARMA/X benchmark](replacebg-arma.md) used the same frozen origins
+and evaluated the full $p \in \{0, \ldots, 12\}$, $q \in \{1, 2\}$ grid (156
+configurations, 2,184 eligible fits, excluding $p = q = 0$). Micro winners
+remained at $p \in \{4, 5\}$ while macro winners shifted to $p \in \{11, 12\}$
+(Softplus-ARMAX(12,1) achieved macro NLPD 4.500322, MSE 638.05, gMSE 909.58).
+The [Gamma-GARMA/X benchmark](replacebg-garma.md) evaluated the full
+$p \in \{0, \ldots, 12\}$, $q \in \{0, 1, 2\}$ grid excluding $p = q = 0$
+(76 configurations, including Gamma-AR/X special cases; 54 fully eligible).
+All four winners shifted to `Gamma-GARMA(3,0)`, `Gamma-GARMA(2,1)`,
+`Gamma-GARMAX(3,0)`, and `Gamma-GARMAX(4,2)`; NLPD showed material Monte Carlo
+sensitivity between 512 and 2,048 paths (`0.073–0.088`).
 
 1. Reconcile a documented public release and the checksum manifest. Start with
    one source having named rapid-acting formulations and sensor and pump event

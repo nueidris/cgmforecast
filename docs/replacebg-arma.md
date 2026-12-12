@@ -7,12 +7,12 @@ fit rows match the paired AR/X benchmark. The official held-out data are
 outside the pipeline. Only past recorded boluses enter the fit and the
 zero-new-bolus forecast scenario.
 
-The pilot grid evaluates AR orders 0, 1, 4 and 5, MA orders 1 and 2, three
-glucose scales, and models with or without the four bolus spline features.
-Orders 4 and 5 are the micro-NLPD-selected AR/X orders on the identity and
-softplus scales. Orders 0 and 1 cover simpler MA and ARMA structures. The
-grid is a configurable 48-candidate pilot of the full $p=0,\ldots,12$,
-$q=1,2,3$ search. The existing $q=0$ AR/X results are retained separately.
+The benchmark evaluates the full AR-order grid $p \in \{0, 1, \ldots, 12\}$
+with MA orders $q \in \{1, 2\}$ (excluding the null model $p = q = 0$), three
+glucose scales (identity, log, softplus), and models with or without the four
+bolus spline features — **156 configurations** across 14 expanding-prefix
+stages (2,184 conditional fits). The existing $q = 0$ AR/X results are retained
+separately.
 
 ## Conditional likelihood and forecasts
 
@@ -50,37 +50,50 @@ refits. Log and softplus scoring uses the transformation Jacobian and
 original-scale predictive means.
 
 ```sh
-CGMFORECAST_WORKERS=4 Rscript scripts/run-replacebg-arma.R
+CGMFORECAST_WORKERS=16 Rscript scripts/run-replacebg-arma.R
 ```
 
 The output directory is `outputs/replacebg-arma/`. It contains the frozen
 cohort manifest, fit timings, per-stage diagnostics, softplus profiles,
 horizon and patient-level scores, and candidate selection. Selection uses
-micro NLPD averaged equally across the four horizons. The pilot estimates
-are training-validation results.
+equal-horizon NLPD averaged across the four horizons, reporting both micro
+and macro NLPD, MSE, and gMSE. The estimates are training-validation results.
 
 ## Training-validation results
 
-| Scale | Best ARMA | Micro NLPD | Best ARMAX | Micro NLPD |
-| --- | --- | ---: | --- | ---: |
-| Identity | ARMA(5,1) | 4.525910 | ARMAX(5,1) | 4.527204 |
-| Log | Log-ARMA(4,1) | 4.604760 | Log-ARMAX(4,1) | 4.607009 |
-| Softplus | Softplus-ARMA(4,1) | 4.516150 | Softplus-ARMAX(5,1) | 4.517630 |
+### Micro-averaged winners (equal weight across horizons)
 
-The corresponding AR and ARX representatives scored 4.525832 and
-4.527154 for identity, 4.604669 and 4.606876 for log, and 4.516030
-and 4.517583 for softplus. Across the six scale and covariate groups,
-the best pilot MA model scored between 0.000046 and 0.000134 worse
-than its AR or ARX reference. Softplus-ARMA(4,1) had a micro MSE of
-669.65 and gMSE of 938.19, compared with 669.62 and 938.19 for
-Softplus-AR(4). The differences are descriptive for this grid and cohort.
+| Scale | Family | Selected model | Micro NLPD | Micro ΔNLPD | Micro MSE | Micro gMSE |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| Identity | ARMA | ARMA(5,1) | 4.525910 | −0.137510 | 670.74 | 935.79 |
+| Identity | ARMAX | ARMAX(5,1) | 4.527204 | −0.136215 | 673.51 | 938.58 |
+| Log | ARMA | Log-ARMA(4,1) | 4.604760 | −0.058660 | 680.74 | 955.45 |
+| Log | ARMAX | Log-ARMAX(4,1) | 4.607009 | −0.056410 | 683.63 | 962.28 |
+| Softplus | ARMA | Softplus-ARMA(4,1) | 4.516150 | −0.147270 | 669.65 | 938.19 |
+| Softplus | ARMAX | Softplus-ARMAX(5,1) | 4.517630 | −0.145790 | 669.86 | 937.45 |
 
-All 672 fits were eligible, stationary and invertible. All 16 softplus
-profiles converged to interior solutions. Four workers completed fitting
-and scoring in 262.13 seconds (263.87 seconds end to end). The initial
-four-configuration identity timing run on the frozen sensitivity subset
-took 12.31 seconds with one worker. The runs differ in sample and scope.
+### Macro-averaged winners (equal weight across participants and horizons)
 
-The package suite passed 354 expectations with mirai enabled. The fresh
-synthetic pipeline completed eight targets and `R CMD check --no-manual`
-reported `Status: OK`.
+| Scale | Family | Selected model | Macro NLPD | Macro ΔNLPD | Macro MSE | Macro gMSE |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| Identity | ARMA | ARMA(11,1) | 4.513370 | −0.124244 | 642.77 | 912.86 |
+| Identity | ARMAX | ARMAX(11,1) | 4.511771 | −0.125843 | 641.05 | 909.93 |
+| Log | ARMA | Log-ARMA(4,2) | 4.588281 | −0.049333 | 651.85 | 931.86 |
+| Log | ARMAX | Log-ARMAX(4,1) | 4.587809 | −0.049805 | 650.01 | 931.16 |
+| Softplus | ARMA | Softplus-ARMA(12,1) | 4.501751 | −0.135863 | 641.12 | 913.90 |
+| Softplus | ARMAX | Softplus-ARMAX(12,1) | 4.500322 | −0.137292 | 638.05 | 909.58 |
+
+Expanding the grid to the full $p \in \{0, \ldots, 12\}$ left the micro winners
+at $p \in \{4, 5\}$ (where Softplus-ARMA(4,1) scored 4.516150 micro NLPD,
+669.65 micro MSE, and 938.19 micro gMSE vs. 4.516030, 669.62, and 938.19 for
+Softplus-AR(4)), while shifting the identity and softplus **macro** winners to
+higher AR orders ($p = 11, 12$), with **Softplus-ARMAX(12,1)** achieving the
+lowest macro NLPD (4.500322), macro MSE (638.05), and macro gMSE (909.58).
+Macro averages favored ARMAX over ARMA across all three scales, whereas micro
+averages favored ARMA over ARMAX.
+
+All **2,184 fits** across all 156 configurations were eligible, stationary, and
+invertible (0 invalid fits). All 52 softplus profiles converged to interior
+solutions. Sixteen workers completed fitting and scoring in **391.30 seconds**
+(6m 31.5s). The package suite passed 375 expectations (1 opt-in parallel skip)
+and `R CMD check --no-manual` reported `Status: OK`.

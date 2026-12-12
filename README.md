@@ -136,13 +136,15 @@ configurations on four local mirai workers. The default is one worker.
 The [parallel benchmark instructions](docs/replacebg-parallel.md)
 show how to measure both configurations and verify score equality.
 
-Run `CGMFORECAST_WORKERS=4 Rscript scripts/run-replacebg-arma.R` for
-the classical ARMA/X pilot. It uses the frozen training cohort and writes
+Run `CGMFORECAST_WORKERS=16 Rscript scripts/run-replacebg-arma.R` for
+the full $p \in \{0, \ldots, 12\}$, $q \in \{1, 2\}$ classical ARMA/X
+benchmark (156 configurations). It uses the frozen training cohort and writes
 outputs to `outputs/replacebg-arma/`. The
 [ARMA/X report](docs/replacebg-arma.md) records the conditional likelihood,
-innovation initialization and configurable search.
+innovation initialization, and micro/macro NLPD, MSE, and gMSE results.
 
-Run `CGMFORECAST_WORKERS=4 Rscript scripts/run-replacebg-garma.R` for
-the classical [Gamma-GARMA/X pilot](docs/replacebg-garma.md). It uses the
-same frozen training cohort and writes validation scores and a simulation
-sensitivity comparison to `outputs/replacebg-garma/`.
+Run `CGMFORECAST_WORKERS=16 Rscript scripts/run-replacebg-garma.R` for
+the full $p \in \{0, \ldots, 12\}$, $q \in \{0, 1, 2\}$ ($p + q > 0$) classical
+[Gamma-GARMA/X benchmark](docs/replacebg-garma.md) (76 configurations). It uses
+the same frozen training cohort and writes validation scores and a 2,048-path
+simulation sensitivity comparison to `outputs/replacebg-garma/`.
