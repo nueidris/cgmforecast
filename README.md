@@ -155,3 +155,17 @@ distinct three-regime order triples, three transformations (`identity`, `log`,
 `softplus`), and both bolus specifications (1,152 configurations). It writes
 validation scores, common-order selections, and 512/2,048/4,096
 Rao–Blackwellized simulation sensitivity tables to `outputs/replacebg-setar/`.
+
+Run Bayesian Normal–Inverse-Gamma conjugate inference sequentially by family
+(excluding log-Gaussian per protocol) on the frozen ReplaceBG cohort:
+
+```sh
+CGMFORECAST_WORKERS=22 Rscript scripts/run-replacebg-bayesian-ar.R
+CGMFORECAST_WORKERS=22 Rscript scripts/run-replacebg-bayesian-setar.R
+```
+
+These evaluate Gaussian (`identity`) and `softplus` conjugate AR/X (48
+configurations) and velocity-SETAR/X (768 configurations), writing results,
+prior/posterior summaries, and nested Rao–Blackwellized sensitivity tables to
+`outputs/replacebg-bayesian-ar/` and `outputs/replacebg-bayesian-setar/`. See
+the [Bayesian conjugate report](docs/replacebg-bayesian-conjugate.md).

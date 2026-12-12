@@ -104,3 +104,17 @@ orders ($p_1 \in 1..12, p_2 \in 1..4, p_3 \in 1..4$; 192 triples including the
 high-velocity roots ($\rho_2 \approx 1.01$ in `log`) are recorded rather than
 discarded while multi-step simulations check trajectory finiteness cleanly without
 clipping. See the [velocity-SETAR/X report](replacebg-setar.md).
+
+## Conjugate NIG Bayesian AR/X and velocity-SETAR/X
+
+Exact Normal–Inverse-Gamma updating uses shape–rate $\mathrm{InvGamma}(a_0, b_0)$
+and $\beta \mid \sigma^2 \sim \mathcal{N}(m_0, \sigma^2 C_0)$ with configurable
+defaults (`intercept_var = 100`, `ar_var = 10`, `xreg_var = 10`, `a0 = 2`,
+`b0 = 25`), computed via centered QR stacking without matrix inversion and
+conditioned on the frozen initial-training profiled softplus scale $a^\star$.
+Log-Gaussian Bayesian models are excluded. Predictive trajectories draw static
+parameters once per trajectory, hold them fixed across all 12 steps, and enforce
+multi-step finite moments (`df > h`, `min_df > h`) explicitly. AR/X and
+velocity-SETAR/X run strictly sequentially (`scripts/run-replacebg-bayesian-ar.R`
+and `scripts/run-replacebg-bayesian-setar.R`) to avoid memory contention. See the
+[Bayesian conjugate report](replacebg-bayesian-conjugate.md).

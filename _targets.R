@@ -14,5 +14,7 @@ c(
   replacebg_replication_targets(),
   replacebg_arma_targets(),
   replacebg_garma_targets(),
-  replacebg_setar_targets()
+  replacebg_setar_targets(),
+  replacebg_bayesian_ar_targets(),
+  replacebg_bayesian_setar_targets()
 )
