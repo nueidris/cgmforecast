@@ -23,9 +23,11 @@ row per response and columns ordered lag 1 through at least
 \code{max(4L, orders)}. Rows must respect participant and contiguous-segment
 boundaries.}
 
-\item{orders}{Integer vector of length three giving the autoregressive orders
-\verb{(p1, p2, p3)} for velocity regimes 1 (\verb{-2 <= V <= 2}), 2 (\code{V < -2}), and
-3 (\code{V > 2}), each between 1 and 12.}
+\item{orders}{Integer vector of length 2 or 3 giving the autoregressive orders
+\verb{(p1, p2)} (with \code{p3 = p2} shared for declining and rising regimes, while
+estimating independent regime coefficients) or \verb{(p1, p2, p3)} for velocity
+regimes 1 (\verb{thresholds[1] <= V <= thresholds[2]}), 2 (\code{V < thresholds[1]}),
+and 3 (\code{V > thresholds[2]}), each between 1 and 12.}
 
 \item{xreg}{Optional finite numeric matrix of constructed exogenous inputs
 aligned to each response at time \code{t} as \code{X[t-1]}.}

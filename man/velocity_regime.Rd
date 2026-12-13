@@ -2,18 +2,21 @@
 % Please edit documentation in R/forecast-origins.R
 \name{velocity_regime}
 \alias{velocity_regime}
-\title{Classify the fixed velocity regimes}
+\title{Classify the velocity regimes}
 \usage{
-velocity_regime(velocity)
+velocity_regime(velocity, thresholds = c(-2, 2))
 }
 \arguments{
 \item{velocity}{Numeric glucose velocity in mg/dL/min, calculated on the
 original scale as \code{(Y[t] - Y[t - 3]) / 15}.}
+
+\item{thresholds}{Length-two increasing finite numeric thresholds
+\code{c(low, high)} (default \code{c(-2, 2)}).}
 }
 \value{
-Integer regime codes 1 for velocities from -2 to 2 inclusive,
-2 below -2, and 3 above 2. Missing velocities retain a missing regime.
+Integer regime codes 1 for velocities between \code{low} and \code{high} inclusive,
+2 below \code{low}, and 3 above \code{high}. Missing velocities retain \code{NA_integer_}.
 }
 \description{
-Classify the fixed velocity regimes
+Classify the velocity regimes
 }

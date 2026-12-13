@@ -2,9 +2,11 @@ evaluate_gaussian_arma_lfo <- function(
   data,
   settings,
   replication,
-  workers = 1L
+  workers = 1L,
+  block_steps = 72L
 ) {
   check_step_count(workers, "workers", 1L)
+  check_step_count(block_steps, "block_steps", 1L)
   if (
     !length(settings$ar_orders) ||
       anyDuplicated(settings$ar_orders) ||
@@ -21,13 +23,12 @@ evaluate_gaussian_arma_lfo <- function(
   prepared <- prepare_gaussian_lfo(
     data,
     max(replication$orders),
-    72L,
+    as.integer(block_steps),
     replication$insulin_history_steps,
     replication$stride_steps,
     TRUE
   )
-  specifications <- do.call(
-    rbind,
+  specifications <- as.data.frame(data.table::rbindlist(
     lapply(settings$ma_orders, function(q) {
       x <- prepare_lfo_candidates(
         settings$ar_orders,
@@ -39,7 +40,7 @@ evaluate_gaussian_arma_lfo <- function(
       x$ma_order <- q
       x
     })
-  )
+  ))
   context <- prepare_lfo_innovation_context(prepared, max(settings$ma_orders))
   context$profile_grid_size <- settings$profile_grid_size
   results <- map_lfo_configurations(

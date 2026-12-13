@@ -12,17 +12,22 @@ Depends:
     R (>= 4.3.0)
 Imports:
     cli,
+    collapse,
     data.table,
     DBI,
     duckdb,
+    kit,
     matrixStats,
     purrr,
     rlang,
+    roll,
     splines,
     tools,
     utils,
     vctrs,
     withr
+LinkingTo:
+    cpp11
 Suggests:
     knitr,
     loo,

@@ -1,0 +1,2 @@
+PKG_CXXFLAGS = -O3 -march=alderlake -funsafe-math-optimizations -fno-math-errno -fvect-cost-model=dynamic
+PKG_LIBS = -lmvec

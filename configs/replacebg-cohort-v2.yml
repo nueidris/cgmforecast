@@ -1,0 +1,15 @@
+participants: 16
+window_days: 21
+window_step_days: 7
+min_wear_obs: 5140
+min_val_origins: 500
+max_val_origins: 600
+train_fraction: 0.6666666666666666
+insulin_history_steps: 60
+stride_steps: 3
+cv_strata: 4
+seed: 20261212
+block_steps: 144
+orders: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+aggregation: micro
+output_dir: outputs/replacebg-cohort-v2

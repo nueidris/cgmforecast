@@ -529,3 +529,118 @@ test_that("evaluate_velocity_setar_lfo enforces origin parity, regime invariance
     tolerance = 1e-12
   )
 })
+
+test_that("two-order velocity-SETAR ties p3 = p2 with distinct tail coefficients and +/-1 thresholds", {
+  sim <- make_synthetic_setar_data(380L, seed = 606L)
+  fit2 <- fit_velocity_setar(
+    response = sim$response,
+    lags = sim$lags,
+    orders = c(4L, 2L),
+    xreg = sim$xreg,
+    transformation = "identity",
+    thresholds = c(-1, 1)
+  )
+  fit3 <- fit_velocity_setar(
+    response = sim$response,
+    lags = sim$lags,
+    orders = c(4L, 2L, 2L),
+    xreg = sim$xreg,
+    transformation = "identity",
+    thresholds = c(-1, 1)
+  )
+  expect_identical(fit2$orders, c(4L, 2L, 2L))
+  expect_identical(fit2$thresholds, c(-1, 1))
+  expect_equal(fit2$regimes[[1L]]$coef, fit3$regimes[[1L]]$coef, tolerance = 1e-12)
+  expect_equal(fit2$regimes[[2L]]$coef, fit3$regimes[[2L]]$coef, tolerance = 1e-12)
+  expect_equal(fit2$regimes[[3L]]$coef, fit3$regimes[[3L]]$coef, tolerance = 1e-12)
+  expect_gt(max(abs(fit2$regimes[[2L]]$coef - fit2$regimes[[3L]]$coef)), 1e-2)
+  expect_error(
+    fit_velocity_setar(sim$response, sim$lags, c(4L)),
+    "length 2 or 3"
+  )
+
+  # LFO-CV with shared_tail_order = TRUE and omitted r3_orders
+  raw <- simulate_cgm(2L, 300L, 48L)
+  withr::with_seed(607L, {
+    y <- numeric(nrow(raw))
+    y[1:4] <- 140
+    for (i in 5:nrow(raw)) {
+      v <- (y[i - 1L] - y[i - 4L]) / 15
+      slope <- if (v < -1) 0.78 else if (v > 1) 0.88 else 0.84
+      y[i] <- max(
+        45,
+        140 * (1 - slope) + slope * y[i - 1L] + rnorm(1L, sd = 14)
+      )
+    }
+    raw$glucose_mg_dl <- y
+    raw$rapid_insulin_units <- stats::rpois(nrow(raw), 0.3)
+  })
+  data <- split_cgm_internal(standardize_cgm(raw), 0.7)
+  replication <- list(orders = 1:4, insulin_history_steps = 6L, stride_steps = 1L)
+
+  settings_2p <- list(
+    r1_orders = 1:3,
+    r2_orders = 1:2,
+    shared_tail_order = TRUE,
+    thresholds = c(-1, 1),
+    transformations = c("identity", "softplus"),
+    profile_grid_size = 5L,
+    draws = 32L,
+    seed = 77L
+  )
+  out_2p <- evaluate_velocity_setar_lfo(
+    data,
+    settings_2p,
+    replication,
+    workers = 1L,
+    block_steps = 36L
+  )
+  # 3 * 2 * 2 scales * 2 families = 24 candidate models
+  sel_2p <- out_2p$selection[
+    !is.na(out_2p$selection$p1) & out_2p$selection$aggregation == "micro",
+  ]
+  expect_identical(nrow(sel_2p), 24L)
+  expect_true(all(sel_2p$p2 == sel_2p$p3))
+  expect_true(all(grepl("\\([0-9]+,[0-9]+\\)$", sel_2p$model)))
+  expect_true(any(out_2p$diagnostics$eligible &
+    abs(out_2p$diagnostics$sigma2_r2 - out_2p$diagnostics$sigma2_r3) > 1e-4))
+
+  # Omitting r3_orders without shared_tail_order also activates 2-order mode
+  settings_omit <- settings_2p
+  settings_omit$shared_tail_order <- NULL
+  out_omit <- evaluate_velocity_setar_lfo(
+    data,
+    settings_omit,
+    replication,
+    workers = 1L,
+    models = c("SETAR(2,1)", "Softplus-SETARX(3,2)"),
+    block_steps = 36L
+  )
+  sel_omit <- out_omit$selection[
+    out_omit$selection$model %in% c("SETAR(2,1)", "Softplus-SETARX(3,2)") &
+      out_omit$selection$aggregation == "micro",
+  ]
+  expect_equal(
+    sel_omit$nlpd,
+    sel_2p$nlpd[match(sel_omit$model, sel_2p$model)],
+    tolerance = 1e-12
+  )
+
+  # Exact equivalence vs unrestricted 3-order run on matching p2 == p3 specs
+  settings_3p <- settings_2p
+  settings_3p$shared_tail_order <- FALSE
+  settings_3p$r3_orders <- 1:2
+  out_3p <- evaluate_velocity_setar_lfo(
+    data,
+    settings_3p,
+    replication,
+    workers = 1L,
+    models = c("SETAR(2,1,1)", "Softplus-SETARX(3,2,2)"),
+    block_steps = 36L
+  )
+  sel_3p <- out_3p$selection[
+    out_3p$selection$model %in% c("SETAR(2,1,1)", "Softplus-SETARX(3,2,2)") &
+      out_3p$selection$aggregation == "micro",
+  ]
+  expect_equal(sel_omit$nlpd, sel_3p$nlpd, tolerance = 1e-12)
+})

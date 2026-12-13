@@ -1,0 +1,35 @@
+orders:
+  - 1
+  - 2
+  - 3
+  - 4
+  - 5
+  - 6
+  - 7
+  - 8
+  - 9
+  - 10
+  - 11
+  - 12
+regimes:
+  - 2
+  - 3
+  - 4
+transformations:
+  - identity
+  - softplus
+gpu_workers: 2
+gpu_memory_limit_mib: 1350
+chains: 4
+num_burnin: 200
+num_results: 250
+num_leapfrog_steps: 10
+init_step_size: 0.25
+target_accept: 0.75
+k_threshold: 0.7
+map_restarts_stage1: 2
+map_restarts_refit: 1
+min_hessian_eig: 1.0
+isolate_gpu_fit: true
+verbose: true
+seed: 20260420

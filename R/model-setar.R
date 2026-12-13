@@ -6,9 +6,11 @@
 #'   row per response and columns ordered lag 1 through at least
 #'   `max(4L, orders)`. Rows must respect participant and contiguous-segment
 #'   boundaries.
-#' @param orders Integer vector of length three giving the autoregressive orders
-#'   `(p1, p2, p3)` for velocity regimes 1 (`-2 <= V <= 2`), 2 (`V < -2`), and
-#'   3 (`V > 2`), each between 1 and 12.
+#' @param orders Integer vector of length 2 or 3 giving the autoregressive orders
+#'   `(p1, p2)` (with `p3 = p2` shared for declining and rising regimes, while
+#'   estimating independent regime coefficients) or `(p1, p2, p3)` for velocity
+#'   regimes 1 (`thresholds[1] <= V <= thresholds[2]`), 2 (`V < thresholds[1]`),
+#'   and 3 (`V > thresholds[2]`), each between 1 and 12.
 #' @param xreg Optional finite numeric matrix of constructed exogenous inputs
 #'   aligned to each response at time `t` as `X[t-1]`.
 #' @inheritParams transform_glucose
@@ -19,9 +21,11 @@
 #'   stability margin.
 #' @param condition_limit Maximum permitted 2-norm condition number of each
 #'   regime's centered slope design matrix. Defaults to `1e10`.
+#' @param thresholds Length-two increasing velocity regime cutoffs `c(low, high)`
+#'   in mg/dL/min (default `c(-2, 2)`).
 #' @return A list of class `velocity_setar_fit` containing per-regime fits in
 #'   `regimes`, `orders`, `n_xreg`, total and regime sample sizes `n` and
-#'   `n_by_regime`, `transformation`, `scale`, `latent_log_likelihood`,
+#'   `n_by_regime`, `transformation`, `scale`, `thresholds`, `latent_log_likelihood`,
 #'   `log_jacobian`, `log_likelihood`, `eligible`, `failure_reason`,
 #'   `stability_policy`, and `condition_limit`.
 #' @details Velocity `V[t] = (Y[t-1] - Y[t-4]) / 15` is always computed on the
@@ -40,7 +44,8 @@ fit_velocity_setar <- function(
   scale = NULL,
   stability_policy = c("allow", "exclude"),
   tolerance = 1e-10,
-  condition_limit = 1e10
+  condition_limit = 1e10,
+  thresholds = c(-2, 2)
 ) {
   transformation <- match.arg(transformation)
   stability_policy <- match.arg(stability_policy)
@@ -52,11 +57,12 @@ fit_velocity_setar <- function(
     transformation = transformation,
     scale = scale,
     tolerance = tolerance,
-    condition_limit = condition_limit
+    condition_limit = condition_limit,
+    thresholds = thresholds
   )
   orders <- validated$orders
   n_xreg <- validated$n_xreg
-  regime <- velocity_regime((lags[, 1L] - lags[, 4L]) / 15)
+  regime <- velocity_regime((lags[, 1L] - lags[, 4L]) / 15, thresholds = thresholds)
   regime_idx <- lapply(1:3, function(r) which(regime == r))
   fit_velocity_setar_indexed(
     response = response,
@@ -69,7 +75,8 @@ fit_velocity_setar <- function(
     scale = scale,
     stability_policy = stability_policy,
     tolerance = tolerance,
-    condition_limit = condition_limit
+    condition_limit = condition_limit,
+    thresholds = thresholds
   )
 }
 
@@ -96,7 +103,8 @@ profile_softplus_setar <- function(
   tolerance = 1e-10,
   condition_limit = 1e10,
   grid_size = 25L,
-  flat_tolerance = 0.01
+  flat_tolerance = 0.01,
+  thresholds = c(-2, 2)
 ) {
   stability_policy <- match.arg(stability_policy)
   validated <- validate_setar_inputs(
@@ -107,11 +115,12 @@ profile_softplus_setar <- function(
     transformation = "softplus",
     scale = 1,
     tolerance = tolerance,
-    condition_limit = condition_limit
+    condition_limit = condition_limit,
+    thresholds = thresholds
   )
   orders <- validated$orders
   n_xreg <- validated$n_xreg
-  regime <- velocity_regime((lags[, 1L] - lags[, 4L]) / 15)
+  regime <- velocity_regime((lags[, 1L] - lags[, 4L]) / 15, thresholds = thresholds)
   regime_idx <- lapply(1:3, function(r) which(regime == r))
   fit_at_scale <- function(scale) {
     fit_velocity_setar_indexed(
@@ -125,7 +134,8 @@ profile_softplus_setar <- function(
       scale = scale,
       stability_policy = stability_policy,
       tolerance = tolerance,
-      condition_limit = condition_limit
+      condition_limit = condition_limit,
+      thresholds = thresholds
     )
   }
   profile_softplus_scale(
@@ -148,7 +158,8 @@ fit_velocity_setar_indexed <- function(
   scale,
   stability_policy,
   tolerance,
-  condition_limit
+  condition_limit,
+  thresholds = c(-2, 2)
 ) {
   max_order <- max(orders)
   resp_latent <- transform_glucose(response, transformation, scale)
@@ -181,7 +192,8 @@ fit_velocity_setar_indexed <- function(
     scale = scale,
     log_jacobian = log_jacobian,
     stability_policy = stability_policy,
-    condition_limit = condition_limit
+    condition_limit = condition_limit,
+    thresholds = thresholds
   )
 }
 
@@ -298,7 +310,8 @@ assemble_velocity_setar_fit <- function(
   scale,
   log_jacobian,
   stability_policy = "allow",
-  condition_limit = 1e10
+  condition_limit = 1e10,
+  thresholds = c(-2, 2)
 ) {
   eligible_vec <- vapply(regime_fits, `[[`, logical(1), "eligible")
   eligible <- all(eligible_vec)
@@ -327,6 +340,7 @@ assemble_velocity_setar_fit <- function(
       n_by_regime = as.integer(n_by_regime),
       transformation = transformation,
       scale = scale,
+      thresholds = as.numeric(thresholds),
       latent_log_likelihood = latent_ll,
       log_jacobian = log_jacobian,
       log_likelihood = log_likelihood,
@@ -353,7 +367,8 @@ profile_softplus_setar_from_grid <- function(
   stability_policy = "allow",
   tolerance = 1e-10,
   condition_limit = 1e10,
-  flat_tolerance = 0.01
+  flat_tolerance = 0.01,
+  thresholds = c(-2, 2)
 ) {
   n_xreg <- if (is.null(xreg)) 0L else ncol(xreg)
   grid_size <- length(grid_scales)
@@ -395,7 +410,8 @@ profile_softplus_setar_from_grid <- function(
       scale = scale,
       stability_policy = stability_policy,
       tolerance = tolerance,
-      condition_limit = condition_limit
+      condition_limit = condition_limit,
+      thresholds = thresholds
     )
   }
   best <- which.max(replace(grid$log_likelihood, !valid, -Inf))
@@ -448,8 +464,17 @@ validate_setar_inputs <- function(
   transformation,
   scale,
   tolerance,
-  condition_limit
+  condition_limit,
+  thresholds = c(-2, 2)
 ) {
+  if (
+    !is.numeric(thresholds) ||
+      length(thresholds) != 2L ||
+      any(!is.finite(thresholds)) ||
+      thresholds[1L] >= thresholds[2L]
+  ) {
+    cli::cli_abort("{.arg thresholds} must be an increasing pair of finite numbers.")
+  }
   if (!is.numeric(response) || !length(response) || any(!is.finite(response))) {
     stop("response must be a nonempty finite numeric vector.", call. = FALSE)
   }
@@ -496,15 +521,18 @@ validate_setar_inputs <- function(
 check_setar_orders <- function(orders) {
   if (
     !is.numeric(orders) ||
-      length(orders) != 3L ||
+      !(length(orders) %in% c(2L, 3L)) ||
       any(!is.finite(orders)) ||
       any(orders != floor(orders)) ||
       any(orders < 1L | orders > 12L)
   ) {
-    stop(
-      "orders must be an integer vector of length 3 with entries in 1..12.",
-      call. = FALSE
+    cli::cli_abort(
+      "{.arg orders} must be an integer vector of length 2 or 3 with entries in 1..12."
     )
   }
-  as.integer(orders)
+  orders <- as.integer(orders)
+  if (length(orders) == 2L) {
+    orders <- c(orders[1L], orders[2L], orders[2L])
+  }
+  orders
 }

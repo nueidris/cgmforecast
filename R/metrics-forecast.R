@@ -160,24 +160,37 @@ aggregate_lfo_metrics <- function(
   ) {
     stop("Scores must contain finite numeric forecast metrics.", call. = FALSE)
   }
-  x <- data.table::as.data.table(scores[metrics])
-  data.table::set(x, j = "participant_id", value = participant_id)
-  data.table::set(x, j = "horizon_steps", value = horizon_steps)
-  patient <- x[,
-    c(lapply(.SD, mean), list(n = .N)),
-    by = c("participant_id", "horizon_steps"),
-    .SDcols = metrics
-  ]
-  micro <- x[,
-    c(lapply(.SD, mean), list(n = .N)),
-    by = "horizon_steps",
-    .SDcols = metrics
-  ]
-  macro <- patient[,
-    c(lapply(.SD, mean), list(n = .N)),
-    by = "horizon_steps",
-    .SDcols = metrics
-  ]
+  x_mat <- scores[metrics]
+  g_pat <- collapse::GRP(
+    list(participant_id = participant_id, horizon_steps = horizon_steps),
+    sort = TRUE
+  )
+  pat_means <- collapse::fmean(x_mat, g = g_pat, use.g.names = FALSE)
+  patient <- cbind(
+    g_pat$groups,
+    pat_means,
+    n = g_pat$group.sizes
+  )
+  rownames(patient) <- NULL
+
+  g_hor <- collapse::GRP(horizon_steps, sort = TRUE)
+  micro_means <- collapse::fmean(x_mat, g = g_hor, use.g.names = FALSE)
+  micro <- cbind(
+    data.frame(horizon_steps = g_hor$groups[[1L]]),
+    micro_means,
+    n = g_hor$group.sizes
+  )
+  rownames(micro) <- NULL
+
+  g_mac <- collapse::GRP(patient$horizon_steps, sort = TRUE)
+  macro_means <- collapse::fmean(patient[metrics], g = g_mac, use.g.names = FALSE)
+  macro <- cbind(
+    data.frame(horizon_steps = g_mac$groups[[1L]]),
+    macro_means,
+    n = g_mac$group.sizes
+  )
+  rownames(macro) <- NULL
+
   list(
     micro = as.data.frame(micro),
     macro = as.data.frame(macro),

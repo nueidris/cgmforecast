@@ -241,8 +241,8 @@ build_arma_stan_data <- function(
     if (p) rep(prior$ar_var, p),
     if (k) rep(prior$xreg_var, k)
   )
-  seg_start <- vapply(inputs$runs, function(idx) idx[1L], integer(1L))
-  seg_len <- lengths(inputs$runs)
+  seg_start <- inputs$run_starts
+  seg_len <- inputs$run_ends - inputs$run_starts + 1L
 
   list(
     stan_data = list(

@@ -19,8 +19,11 @@ evaluate_velocity_setar_lfo(
 \item{data}{Canonical data returned by \code{\link[=split_cgm_internal]{split_cgm_internal()}}.}
 
 \item{settings}{Configuration list with \code{r1_orders}, \code{r2_orders},
-\code{r3_orders}, \code{transformations}, \code{draws}, \code{seed}, and optional
-\code{profile_grid_size}, \code{stability_policy}, \code{tolerance}, \code{condition_limit}.}
+optional \code{r3_orders} (omit or set \code{shared_tail_order = TRUE} to tie
+\code{p3 = p2} across declining and rising regimes while retaining independent
+regime coefficients), \code{transformations}, \code{draws}, \code{seed}, and optional
+\code{thresholds} (default \code{c(-2, 2)}), \code{profile_grid_size}, \code{stability_policy},
+\code{tolerance}, \code{condition_limit}.}
 
 \item{replication}{Cohort configuration list with \code{orders},
 \code{insulin_history_steps}, and \code{stride_steps}.}

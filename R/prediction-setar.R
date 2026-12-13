@@ -23,92 +23,24 @@ setar_gl_nodes <- function(n) {
 .setar_gl32 <- setar_gl_nodes(32L)
 
 softplus_gaussian_mean_vec <- function(mean, sd, scale) {
-  out <- numeric(length(mean))
-  z0 <- sd == 0
-  if (any(z0)) {
-    out[z0] <- softplus_inverse_map(mean[z0], scale)
-  }
-  small <- !z0 & (sd / scale <= 0.25)
-  if (any(small)) {
-    m <- mean[small]
-    s <- sd[small]
-    acc <- numeric(length(m))
-    x <- .setar_gh10$x
-    w <- .setar_gh10$w
-    for (k in seq_along(x)) {
-      acc <- acc + w[k] * softplus_inverse_map(m + s * x[k], scale)
-    }
-    out[small] <- acc
-  }
-  medium_smooth <- !z0 & !small & (mean - 6.5 * sd >= 0)
-  if (any(medium_smooth)) {
-    m <- mean[medium_smooth]
-    s <- sd[medium_smooth]
-    acc <- numeric(length(m))
-    x <- .setar_gh16$x
-    w <- .setar_gh16$w
-    for (k in seq_along(x)) {
-      acc <- acc + w[k] * softplus_inverse_map(m + s * x[k], scale)
-    }
-    out[medium_smooth] <- acc
-  }
-  rem_idx <- which(!z0 & !small & !medium_smooth)
-  if (length(rem_idx)) {
-    m <- mean[rem_idx]
-    s <- sd[rem_idx]
-    r <- m / s
-    acc <- m * stats::pnorm(r) + s * stats::dnorm(r)
-    cap <- 38 * scale
-    lo1 <- pmax(m - 7.5 * s, -cap)
-    hi1 <- pmin(m + 7.5 * s, 0)
-    span1 <- pmax(0, hi1 - lo1)
-    mid1 <- 0.5 * (lo1 + hi1)
-    h1 <- 0.5 * span1
-    lo2 <- pmax(m - 7.5 * s, 0)
-    hi2 <- pmin(m + 7.5 * s, cap)
-    span2 <- pmax(0, hi2 - lo2)
-    mid2 <- 0.5 * (lo2 + hi2)
-    h2 <- 0.5 * span2
-    x <- .setar_gl32$x
-    w <- .setar_gl32$w
-    has1 <- span1 > 0
-    if (any(has1)) {
-      m1 <- m[has1]
-      s1 <- s[has1]
-      mid <- mid1[has1]
-      hh <- h1[has1]
-      sp <- span1[has1]
-      r1 <- numeric(length(m1))
-      for (k in seq_along(x)) {
-        z <- mid + hh * x[k]
-        r1 <- r1 + w[k] * log1p(exp(z / scale)) * stats::dnorm((z - m1) / s1)
-      }
-      acc[has1] <- acc[has1] + (scale / s1) * sp * r1
-    }
-    has2 <- span2 > 0
-    if (any(has2)) {
-      m2 <- m[has2]
-      s2 <- s[has2]
-      mid <- mid2[has2]
-      hh <- h2[has2]
-      sp <- span2[has2]
-      r2 <- numeric(length(m2))
-      for (k in seq_along(x)) {
-        z <- mid + hh * x[k]
-        r2 <- r2 + w[k] * log1p(exp(-z / scale)) * stats::dnorm((z - m2) / s2)
-      }
-      acc[has2] <- acc[has2] + (scale / s2) * sp * r2
-    }
-    out[rem_idx] <- acc
-    neg_tail <- (m + 4 * s) < 0
-    if (any(neg_tail)) {
-      bad <- rem_idx[neg_tail]
-      out[bad] <- vapply(
-        bad,
-        function(i) softplus_gaussian_mean(mean[i], sd[i], scale),
-        numeric(1)
-      )
-    }
+  out <- cpp_softplus_gaussian_mean(
+    mean = as.numeric(mean),
+    sd = as.numeric(sd),
+    scale = as.numeric(scale),
+    gh10_x = .setar_gh10$x,
+    gh10_w = .setar_gh10$w,
+    gh16_x = .setar_gh16$x,
+    gh16_w = .setar_gh16$w,
+    gl32_x = .setar_gl32$x,
+    gl32_w = .setar_gl32$w
+  )
+  fallback <- which(is.na(out))
+  if (length(fallback)) {
+    out[fallback] <- vapply(
+      fallback,
+      function(i) softplus_gaussian_mean(mean[i], sd[i], scale),
+      numeric(1)
+    )
   }
   out
 }
@@ -163,31 +95,32 @@ setar_mixture_quantiles <- function(
   tol = 5e-4,
   max_iter = 6L
 ) {
-  nb <- nrow(mu)
   if (is.null(weights)) {
-    mu_pos <- mu
-    sig_pos <- sig
-    w_mean <- rowMeans
-    sd_tot_fn <- function(mu_mat, sig_mat, mu_bar) {
-      sqrt(rowMeans(sig_mat^2) + rowMeans((mu_mat - mu_bar)^2))
-    }
-  } else {
-    norm_w <- check_probability_weights(
-      weights,
-      ncol(mu),
-      require_unit_sum = TRUE
+    return(cpp_mixture_quantiles(
+      mu = mu,
+      sig = sig,
+      probs = as.numeric(probs),
+      zq_vec = stats::qnorm(probs),
+      tol = as.numeric(tol),
+      max_iter = as.integer(max_iter)
+    ))
+  }
+  nb <- nrow(mu)
+  norm_w <- check_probability_weights(
+    weights,
+    ncol(mu),
+    require_unit_sum = TRUE
+  )
+  pos <- which(norm_w > 0)
+  mu_pos <- mu[, pos, drop = FALSE]
+  sig_pos <- sig[, pos, drop = FALSE]
+  w_pos <- norm_w[pos]
+  w_mean <- function(mat) as.vector(mat %*% w_pos)
+  sd_tot_fn <- function(mu_mat, sig_mat, mu_bar) {
+    sqrt(
+      as.vector(sig_mat^2 %*% w_pos) +
+        as.vector((mu_mat - mu_bar)^2 %*% w_pos)
     )
-    pos <- which(norm_w > 0)
-    mu_pos <- mu[, pos, drop = FALSE]
-    sig_pos <- sig[, pos, drop = FALSE]
-    w_pos <- norm_w[pos]
-    w_mean <- function(mat) as.vector(mat %*% w_pos)
-    sd_tot_fn <- function(mu_mat, sig_mat, mu_bar) {
-      sqrt(
-        as.vector(sig_mat^2 %*% w_pos) +
-          as.vector((mu_mat - mu_bar)^2 %*% w_pos)
-      )
-    }
   }
   mu_min <- setar_row_min(mu_pos)
   mu_max <- setar_row_max(mu_pos)
@@ -399,157 +332,80 @@ forecast_velocity_setar <- function(
     }
   }
 
+  thresholds <- fit$thresholds %||% c(-2, 2)
+  trans_code <- switch(trans, identity = 0L, log = 1L, softplus = 2L)
+  sc_val <- if (trans == "softplus") as.numeric(scale) else 0
+  hist_y_empty <- matrix(numeric(), nrow = 0L, ncol = 0L)
+  hor_int <- as.integer(horizons)
+
   batches <- seq.int(1L, n, by = eff_batch)
   for (b_idx in seq_along(batches)) {
     b_start <- batches[b_idx]
     ii <- seq.int(b_start, min(b_start + eff_batch - 1L, n))
     nb <- length(ii)
-    N <- nb * nsim
-    Z_traj <- matrix(0, N, req_hist + steps - 1L)
-    for (j in seq_len(req_hist)) {
-      Z_traj[, req_hist + 1L - j] <- rep(hist_z[ii, j], times = nsim)
+    batch_res <- cpp_setar_forecast_batch(
+      hist_z = hist_z[ii, , drop = FALSE],
+      hist_y = if (trans_code == 0L) hist_y_empty else hist_y[ii, , drop = FALSE],
+      Z_std = Z_std,
+      c_v = c_v,
+      sd_v = sd_v,
+      phi1 = as.numeric(phis[[1L]]),
+      phi2 = as.numeric(phis[[2L]]),
+      phi3 = as.numeric(phis[[3L]]),
+      drift = if (k) as.numeric(drift[ii, , , drop = FALSE]) else numeric(),
+      has_drift = as.integer(k > 0L),
+      steps = steps,
+      horizons = hor_int,
+      trans_code = trans_code,
+      scale = sc_val,
+      thr_low = thresholds[1L],
+      thr_high = thresholds[2L]
+    )
+    if (isTRUE(batch_res$divergent)) {
+      return(list(
+        mean = NULL,
+        scores = NULL,
+        divergent = TRUE,
+        nsim = nsim,
+        seed = seed
+      ))
     }
-    Y_traj <- if (trans == "identity") {
-      NULL
-    } else {
-      mat <- matrix(0, N, req_hist + steps - 1L)
-      for (j in seq_len(req_hist)) {
-        mat[, req_hist + 1L - j] <- rep(hist_y[ii, j], times = nsim)
-      }
-      mat
-    }
 
-    for (h in seq_len(steps)) {
-      cur <- req_hist + h - 1L
-      v_h <- if (trans == "identity") {
-        (Z_traj[, cur] - Z_traj[, cur - 3L]) / 15
-      } else {
-        (Y_traj[, cur] - Y_traj[, cur - 3L]) / 15
-      }
-      if (any(!is.finite(v_h))) {
-        return(list(
-          mean = NULL,
-          scores = NULL,
-          divergent = TRUE,
-          nsim = nsim,
-          seed = seed
-        ))
-      }
-      reg_h <- rep.int(1L, N)
-      s2 <- which(v_h < -2)
-      s3 <- which(v_h > 2)
-      if (length(s2)) {
-        reg_h[s2] <- 2L
-      }
-      if (length(s3)) {
-        reg_h[s3] <- 3L
-      }
-
-      mu <- if (k) rep(drift[ii, h, 1L], times = nsim) else rep(c_v[1L], N)
-      phi1 <- phis[[1L]]
-      for (j in seq_along(phi1)) {
-        mu <- mu + phi1[j] * Z_traj[, cur + 1L - j]
-      }
-      if (length(s2)) {
-        m2 <- if (k) {
-          rep(drift[ii, h, 2L], times = nsim)[s2]
-        } else {
-          rep(c_v[2L], length(s2))
-        }
-        phi2 <- phis[[2L]]
-        for (j in seq_along(phi2)) {
-          m2 <- m2 + phi2[j] * Z_traj[s2, cur + 1L - j]
-        }
-        mu[s2] <- m2
-      }
-      if (length(s3)) {
-        m3 <- if (k) {
-          rep(drift[ii, h, 3L], times = nsim)[s3]
-        } else {
-          rep(c_v[3L], length(s3))
-        }
-        phi3 <- phis[[3L]]
-        for (j in seq_along(phi3)) {
-          m3 <- m3 + phi3[j] * Z_traj[s3, cur + 1L - j]
-        }
-        mu[s3] <- m3
-      }
-      if (any(!is.finite(mu))) {
-        return(list(
-          mean = NULL,
-          scores = NULL,
-          divergent = TRUE,
-          nsim = nsim,
-          seed = seed
-        ))
-      }
-      sig <- sd_v[reg_h]
-
-      pos <- match(h, horizons)
-      if (!is.na(pos)) {
-        dim(mu) <- c(nb, nsim)
-        dim(sig) <- c(nb, nsim)
-        point <- switch(
-          trans,
-          identity = rowMeans(mu),
-          log = rowMeans(exp(mu + 0.5 * sig^2)),
-          softplus = rowMeans(
-            matrix(
-              softplus_gaussian_mean_vec(as.vector(mu), as.vector(sig), scale),
-              nrow = nb,
-              ncol = nsim
-            )
+    for (pos in seq_along(horizons)) {
+      h <- horizons[pos]
+      mu <- batch_res$mu[[pos]]
+      sig <- batch_res$sig[[pos]]
+      point <- switch(
+        trans,
+        identity = rowMeans(mu),
+        log = rowMeans(exp(mu + 0.5 * sig^2)),
+        softplus = rowMeans(
+          matrix(
+            softplus_gaussian_mean_vec(as.vector(mu), as.vector(sig), scale),
+            nrow = nb,
+            ncol = nsim
           )
         )
-        means[ii, pos] <- point
-        if (has_obs) {
-          scores[[pos]][[b_idx]] <- bayesian_mixture_score_batch(
-            ii = ii,
-            h = h,
-            point = point,
-            y_obs = observed[ii, pos],
-            zh = obs_z[ii, pos],
-            obs_jac = obs_jac[ii, pos],
-            mu = mu,
-            sig = sig,
-            z70 = z70,
-            z180 = z180,
-            probs = probs,
-            levels = levels,
-            suffix = suffix,
-            trans = trans,
-            scale = scale
-          )
-        }
-        dim(mu) <- NULL
-        dim(sig) <- NULL
-      }
-
-      if (h < steps) {
-        z_next <- mu + sig * rep(Z_std[, h], each = nb)
-        if (any(!is.finite(z_next))) {
-          return(list(
-            mean = NULL,
-            scores = NULL,
-            divergent = TRUE,
-            nsim = nsim,
-            seed = seed
-          ))
-        }
-        Z_traj[, cur + 1L] <- z_next
-        if (trans != "identity") {
-          y_next <- inverse_transform_glucose(z_next, trans, scale)
-          if (any(!is.finite(y_next))) {
-            return(list(
-              mean = NULL,
-              scores = NULL,
-              divergent = TRUE,
-              nsim = nsim,
-              seed = seed
-            ))
-          }
-          Y_traj[, cur + 1L] <- y_next
-        }
+      )
+      means[ii, pos] <- point
+      if (has_obs) {
+        scores[[pos]][[b_idx]] <- bayesian_mixture_score_batch(
+          ii = ii,
+          h = h,
+          point = point,
+          y_obs = observed[ii, pos],
+          zh = obs_z[ii, pos],
+          obs_jac = obs_jac[ii, pos],
+          mu = mu,
+          sig = sig,
+          z70 = z70,
+          z180 = z180,
+          probs = probs,
+          levels = levels,
+          suffix = suffix,
+          trans = trans,
+          scale = scale
+        )
       }
     }
   }

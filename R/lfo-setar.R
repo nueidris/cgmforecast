@@ -2,8 +2,11 @@
 #'
 #' @param data Canonical data returned by [split_cgm_internal()].
 #' @param settings Configuration list with `r1_orders`, `r2_orders`,
-#'   `r3_orders`, `transformations`, `draws`, `seed`, and optional
-#'   `profile_grid_size`, `stability_policy`, `tolerance`, `condition_limit`.
+#'   optional `r3_orders` (omit or set `shared_tail_order = TRUE` to tie
+#'   `p3 = p2` across declining and rising regimes while retaining independent
+#'   regime coefficients), `transformations`, `draws`, `seed`, and optional
+#'   `thresholds` (default `c(-2, 2)`), `profile_grid_size`, `stability_policy`,
+#'   `tolerance`, `condition_limit`.
 #' @param replication Cohort configuration list with `orders`,
 #'   `insulin_history_steps`, and `stride_steps`.
 #' @param workers Positive integer number of local workers (`mirai` when `> 1`).
@@ -49,11 +52,14 @@ evaluate_velocity_setar_lfo <- function(
     settings$condition_limit
   }
 
+  shared_tail_order <- isTRUE(settings$shared_tail_order) || is.null(settings$r3_orders)
   order_sets <- list(
     r1 = settings$r1_orders,
-    r2 = settings$r2_orders,
-    r3 = settings$r3_orders
+    r2 = settings$r2_orders
   )
+  if (!shared_tail_order) {
+    order_sets$r3 <- settings$r3_orders
+  }
   for (nm in names(order_sets)) {
     vals <- order_sets[[nm]]
     if (
@@ -67,6 +73,9 @@ evaluate_velocity_setar_lfo <- function(
       stop("Invalid SETAR regime order grid for ", nm, ".", call. = FALSE)
     }
     order_sets[[nm]] <- sort(as.integer(vals))
+  }
+  if (shared_tail_order) {
+    order_sets$r3 <- order_sets$r2
   }
   transformations <- settings$transformations
   if (
@@ -82,7 +91,8 @@ evaluate_velocity_setar_lfo <- function(
     order_sets$r1,
     order_sets$r2,
     order_sets$r3,
-    transformations
+    transformations,
+    shared_tail_order = shared_tail_order
   )
   if (!is.null(models)) {
     if (!all(models %in% specifications$model)) {
@@ -112,9 +122,12 @@ evaluate_velocity_setar_lfo <- function(
     softplus_bounds = softplus_bounds
   )
 
+  thresholds <- settings$thresholds %||% c(-2, 2)
   context <- prepared$context
+  context$thresholds <- as.numeric(thresholds)
   context$regime <- velocity_regime(
-    (context$design$lags[, 1L] - context$design$lags[, 4L]) / 15
+    (context$design$lags[, 1L] - context$design$lags[, 4L]) / 15,
+    thresholds = thresholds
   )
   context$draws <- as.integer(settings$draws)
   context$seed <- as.integer(settings$seed)
@@ -176,16 +189,33 @@ evaluate_velocity_setar_lfo <- function(
   )
 }
 
-build_setar_specifications <- function(r1, r2, r3, transformations) {
+build_setar_specifications <- function(
+  r1,
+  r2,
+  r3 = NULL,
+  transformations,
+  shared_tail_order = is.null(r3)
+) {
   prefix <- c(identity = "", log = "Log-", softplus = "Softplus-")
-  specs <- expand.grid(
-    p1 = r1,
-    p2 = r2,
-    p3 = r3,
-    transformation = transformations,
-    bolus_spline = c(FALSE, TRUE),
-    stringsAsFactors = FALSE
-  )
+  if (isTRUE(shared_tail_order)) {
+    specs <- expand.grid(
+      p1 = r1,
+      p2 = r2,
+      transformation = transformations,
+      bolus_spline = c(FALSE, TRUE),
+      stringsAsFactors = FALSE
+    )
+    specs$p3 <- specs$p2
+  } else {
+    specs <- expand.grid(
+      p1 = r1,
+      p2 = r2,
+      p3 = r3,
+      transformation = transformations,
+      bolus_spline = c(FALSE, TRUE),
+      stringsAsFactors = FALSE
+    )
+  }
   specs <- specs[
     order(
       match(specs$transformation, transformations),
@@ -200,19 +230,35 @@ build_setar_specifications <- function(r1, r2, r3, transformations) {
   ]
   rownames(specs) <- NULL
   specs$order <- specs$p1 + specs$p2 + specs$p3
-  specs$common_order <- specs$p1 == specs$p2 & specs$p2 == specs$p3
+  specs$common_order <- if (isTRUE(shared_tail_order)) {
+    specs$p1 == specs$p2
+  } else {
+    specs$p1 == specs$p2 & specs$p2 == specs$p3
+  }
   specs$family <- ifelse(specs$bolus_spline, "SETARX", "SETAR")
-  specs$model <- paste0(
-    prefix[specs$transformation],
-    specs$family,
-    "(",
-    specs$p1,
-    ",",
-    specs$p2,
-    ",",
-    specs$p3,
-    ")"
-  )
+  specs$model <- if (isTRUE(shared_tail_order)) {
+    paste0(
+      prefix[specs$transformation],
+      specs$family,
+      "(",
+      specs$p1,
+      ",",
+      specs$p2,
+      ")"
+    )
+  } else {
+    paste0(
+      prefix[specs$transformation],
+      specs$family,
+      "(",
+      specs$p1,
+      ",",
+      specs$p2,
+      ",",
+      specs$p3,
+      ")"
+    )
+  }
   specs$profile_eligible <- TRUE
   specs$scale <- NA_real_
   specs$scale_lower <- NA_real_
@@ -460,7 +506,8 @@ evaluate_lfo_setar_configuration <- function(specification, context) {
       bounds = cache$bounds,
       stability_policy = context$stability_policy,
       tolerance = context$tolerance,
-      condition_limit = context$condition_limit
+      condition_limit = context$condition_limit,
+      thresholds = context$thresholds
     )
     specification$scale <- prof$scale
     specification$scale_lower <- prof$bounds[1L]
@@ -532,7 +579,8 @@ evaluate_lfo_setar_configuration <- function(specification, context) {
           scale = sc,
           log_jacobian = sum(resp_jac[design$tranche < st_num]),
           stability_policy = context$stability_policy,
-          condition_limit = context$condition_limit
+          condition_limit = context$condition_limit,
+          thresholds = context$thresholds
         )
       }
     }
@@ -553,7 +601,8 @@ evaluate_lfo_setar_configuration <- function(specification, context) {
         scale = NULL,
         log_jacobian = entry$log_jacobian,
         stability_policy = context$stability_policy,
-        condition_limit = context$condition_limit
+        condition_limit = context$condition_limit,
+        thresholds = context$thresholds
       )
     }
   }

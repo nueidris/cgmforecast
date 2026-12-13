@@ -27,7 +27,7 @@ gaussian_ar_stats <- function(response, lags, xreg = NULL) {
   check_ar_matrix(xreg, length(response), "xreg")
   augmented <- cbind(lags, xreg, response)
   center <- colMeans(augmented)
-  centered <- sweep(augmented, 2L, center, "-")
+  centered <- collapse::TRA(augmented, center, "-")
   structure(
     list(
       n = length(response),

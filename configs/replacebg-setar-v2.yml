@@ -1,0 +1,10 @@
+r1_orders: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+r2_orders: [1, 2, 3, 4]
+shared_tail_order: true
+thresholds: [-1, 1]
+transformations: [identity, log, softplus]
+profile_grid_size: 25
+draws: 512
+reference_draws: [2048, 4096]
+seed: 20261211
+output_dir: outputs/replacebg-v2-classical

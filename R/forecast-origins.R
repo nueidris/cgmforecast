@@ -139,22 +139,33 @@ build_forecast_origins <- function(
   list(origins = origins, history = history, targets = targets)
 }
 
-#' Classify the fixed velocity regimes
+#' Classify the velocity regimes
 #'
 #' @param velocity Numeric glucose velocity in mg/dL/min, calculated on the
 #'   original scale as `(Y[t] - Y[t - 3]) / 15`.
-#' @return Integer regime codes 1 for velocities from -2 to 2 inclusive,
-#'   2 below -2, and 3 above 2. Missing velocities retain a missing regime.
+#' @param thresholds Length-two increasing finite numeric thresholds
+#'   `c(low, high)` (default `c(-2, 2)`).
+#' @return Integer regime codes 1 for velocities between `low` and `high` inclusive,
+#'   2 below `low`, and 3 above `high`. Missing velocities retain `NA_integer_`.
 #' @export
-velocity_regime <- function(velocity) {
+velocity_regime <- function(velocity, thresholds = c(-2, 2)) {
   if (!is.numeric(velocity) || any(is.infinite(velocity))) {
-    stop("`velocity` must be numeric and finite or missing.", call. = FALSE)
+    cli::cli_abort("{.arg velocity} must be numeric and finite or missing.")
   }
-  regime <- rep(NA_integer_, length(velocity))
-  regime[!is.na(velocity)] <- 1L
-  regime[which(velocity < -2)] <- 2L
-  regime[which(velocity > 2)] <- 3L
-  regime
+  if (
+    !is.numeric(thresholds) ||
+      length(thresholds) != 2L ||
+      any(!is.finite(thresholds)) ||
+      thresholds[1L] >= thresholds[2L]
+  ) {
+    cli::cli_abort("{.arg thresholds} must be an increasing pair of finite numbers.")
+  }
+  kit::nif(
+    velocity < thresholds[1L], 2L,
+    velocity > thresholds[2L], 3L,
+    !is.na(velocity), 1L,
+    default = NA_integer_
+  )
 }
 
 eligible_origin_rows <- function(

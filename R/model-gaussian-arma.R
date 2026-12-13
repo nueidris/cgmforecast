@@ -16,61 +16,40 @@ arma_inputs <- function(response, lags, segment, xreg = NULL) {
   if (length(segment) != n || anyNA(segment)) {
     stop("segment must identify every consecutive row.", call. = FALSE)
   }
-  runs <- split(seq_len(n), cumsum(c(TRUE, segment[-1L] != segment[-n])))
+  run_starts <- if (n == 1L) 1L else which(c(TRUE, segment[-1L] != segment[-n]))
+  run_ends <- c(run_starts[-1L] - 1L, n)
   list(
     design = cbind(intercept = 1, lags, xreg),
-    runs = runs,
+    run_starts = as.integer(run_starts),
+    run_ends = as.integer(run_ends),
     p = ncol(lags),
     k = ncol(xreg)
   )
 }
 
-arma_filter <- function(values, theta, runs) {
-  if (!length(theta)) {
-    return(values)
-  }
-  out <- numeric(length(values))
-  for (index in runs) {
-    out[index] <- as.numeric(stats::filter(
-      values[index],
-      -theta,
-      method = "recursive",
-      init = rep(0, length(theta))
+arma_calculate <- function(par, response, inputs, q, gradient = FALSE) {
+  if (!gradient) {
+    return(cpp_arma_innovations(
+      response = as.numeric(response),
+      design = inputs$design,
+      par = as.numeric(par),
+      run_starts = inputs$run_starts,
+      run_ends = inputs$run_ends,
+      p = as.integer(inputs$p),
+      q = as.integer(q),
+      k = as.integer(inputs$k)
     ))
   }
-  out
-}
-
-arma_calculate <- function(par, response, inputs, q, gradient = FALSE) {
-  p <- inputs$p
-  k <- inputs$k
-  base_index <- c(seq_len(p + 1L), p + 1L + q + seq_len(k))
-  theta <- par[p + 1L + seq_len(q)]
-  residual <- response - as.vector(inputs$design %*% par[base_index])
-  innovations <- arma_filter(residual, theta, inputs$runs)
-  if (!gradient) {
-    return(innovations)
-  }
-  derivative <- matrix(0, length(response), length(par))
-  for (j in seq_along(base_index)) {
-    derivative[, base_index[j]] <- arma_filter(
-      -inputs$design[, j],
-      theta,
-      inputs$runs
-    )
-  }
-  for (j in seq_len(q)) {
-    lagged <- numeric(length(response))
-    for (index in inputs$runs) {
-      if (length(index) > j) {
-        lagged[index[(j + 1L):length(index)]] <- innovations[index[seq_len(
-          length(index) - j
-        )]]
-      }
-    }
-    derivative[, p + 1L + j] <- arma_filter(-lagged, theta, inputs$runs)
-  }
-  list(innovations = innovations, derivative = derivative)
+  cpp_arma_innovations_grad(
+    response = as.numeric(response),
+    design = inputs$design,
+    par = as.numeric(par),
+    run_starts = inputs$run_starts,
+    run_ends = inputs$run_ends,
+    p = as.integer(inputs$p),
+    q = as.integer(q),
+    k = as.integer(inputs$k)
+  )
 }
 
 #' Filter conditional Gaussian ARMA/X innovations
