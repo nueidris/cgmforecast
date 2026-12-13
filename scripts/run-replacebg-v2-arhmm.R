@@ -44,6 +44,18 @@ specs <- build_bayesian_arhmm_specifications(
   transformations = as.character(cfg$transformations),
   frozen_scales = frozen_scales
 )
+if (!is.null(cfg$extra_specs)) {
+  extra_list <- lapply(cfg$extra_specs, function(es) {
+    build_bayesian_arhmm_specifications(
+      orders = as.integer(es$orders),
+      regimes = as.integer(es$regimes),
+      transformations = as.character(cfg$transformations),
+      frozen_scales = frozen_scales
+    )
+  })
+  specs <- as.data.frame(data.table::rbindlist(c(list(specs), extra_list)))
+  specs <- specs[!duplicated(specs$model), , drop = FALSE]
+}
 
 # Order heaviest-first: highest K, highest p, softplus before identity
 ord <- order(
@@ -70,6 +82,10 @@ if (!resume || !file.exists(prep_rds)) {
   saveRDS(prep, prep_rds)
 } else {
   prep <- readRDS(prep_rds)
+  if (!all(specs$model %in% prep$specifications$model)) {
+    prep$specifications <- specs
+    saveRDS(prep, prep_rds)
+  }
 }
 
 model_rds_path <- function(m_name) file.path(models_dir, paste0(m_name, ".rds"))

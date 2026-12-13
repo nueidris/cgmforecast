@@ -20,3 +20,7 @@ credentials.json
 *.rds
 config.yml
 secrets.yml
+
+src/*.o
+src/*.so
+__pycache__/

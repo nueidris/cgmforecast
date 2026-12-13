@@ -18,6 +18,9 @@ regimes:
 transformations:
   - identity
   - softplus
+extra_specs:
+  - regimes: [5]
+    orders: [9, 10, 11, 12]
 gpu_workers: 2
 gpu_memory_limit_mib: 1350
 chains: 4
