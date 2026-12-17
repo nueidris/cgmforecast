@@ -22,7 +22,7 @@ extra_specs:
   - regimes: [5]
     orders: [9, 10, 11, 12]
 gpu_workers: 2
-gpu_memory_limit_mib: 1350
+gpu_memory_limit_mib: 2048
 chains: 4
 num_burnin: 200
 num_results: 250

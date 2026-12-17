@@ -130,3 +130,18 @@ Full-grid Bayesian **Gamma-GARMA/X** is formally pruned from Stage 8 based on de
 ## Stage 8 Bayesian ARMA/ARMAX with Stan and PSIS-LFO-CV
 
 Stage 8 extends Bayesian inference to nonconjugate structural **Gaussian and Softplus ARMA/ARMAX** across $p \in \{0, \ldots, 12\}$ and $q \in \{1, 2\}$ (`q = 0` already exact in Stage 6; log-Gaussian excluded per protocol), conditioning on the frozen initial-training profiled `softplus` scale $a^\star$. Inference uses **`rstan 2.32.7` (Stan `2.39.0`)** compiled with `-O3 -march=native -mtune=native` and scalar `fma` accumulation, scaled thin-QR orthogonalization of the linear predictor block (`alpha = R_ast_inv * gamma`), exact Durbin–Levinson bijection enforcing strict MA invertibility ($\kappa \in (-1, 1)^q \mapsto \theta \in \mathcal{I}_q$) with analytic log-Jacobian adjustment, MLE warm-start initialization, and `metric = "dense_e"` NUTS adaptation (`4` chains, `220` warmup, `540` total iterations = `1,280` draws across all 104 configurations, verified with `250` warmup / `762` iterations = `2,048` draws on all Micro/Macro winners). Sequential updating uses **PSIS-LFO-CV** (`loo::psis` with chain-aware `r_eff` via `loo::relative_eff()` and Pareto threshold $\hat{k} > 0.7$) backed by exact segment-aware incremental innovation filtering across contiguous runs (`R/inference-psis-arma.R`), triggering full Stan HMC refreshes only when $\hat{k} > 0.7$. Predictive evaluation integrates parameter uncertainty across PSIS-weighted static draws while analytically marginalizing future Gaussian/ARMA impulse-response shocks (`R/prediction-bayesian-arma.R`). On the 20-thread / 31 GiB host, worker memory/swap profiling established **`16` `mirai` workers** (`11.33 GiB` tree RSS, `0.0 MiB` swap delta, peak `1.670 jobs/min`) as optimal. See the [Stage 8 Bayesian ARMA/X report](replacebg-bayesian-arma.md).
+## Active numerical Bayesian scope
+
+Decision recorded 2026-12-13. Keep the existing results and implementations as historical benchmarks.
+
+| Family or configuration | Active disposition |
+| --- | --- |
+| Bayesian AR/X and ARMA/X, with and without bolus | Drop from further benchmarking and final candidate selection because of computational cost. Their completed runs remain reproducible historical references. |
+| Bayesian velocity-SETARMA/X | Drop because of computational cost. The completed velocity-SETAR/X benchmarks are a separate family. |
+| Bayesian MS-ARX with bolus covariates | Drop because of computational cost. |
+| AR-HMM with five regimes | Drop because of wall time. Preserve the configured candidates and partial results as historical artifacts. |
+| Bayesian MS-AR on identity and softplus scales | Continue with two to four regimes and GPU-enabled PSIS-LFO-CV using the existing AR-HMM implementation as the reference. |
+| Bayesian TV-AR | Plan GPU-enabled PSIS-LFO-CV on the frozen ReplaceBG v2 cohort. Benchmark identity TV-AR at orders 1–6 before adding softplus. Retain diagnostic-triggered posterior refreshes and omit the full-refit LFO comparison. |
+
+See the benchmark plans for [MS-AR](ms-ar-benchmark-plan.md) and
+[TV-AR](tv-ar-benchmark-plan.md).

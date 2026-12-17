@@ -1,5 +1,12 @@
 # 1. Project context
 
+**Scope amendment, 2026-12-13.** The supplied protocol below is retained
+for reference. For the active Bayesian families and exclusions, use the
+[methodology decision log](methodology_decisions.md#active-numerical-bayesian-scope)
+and the benchmark plans for [MS-AR](ms-ar-benchmark-plan.md) and
+[TV-AR](tv-ar-benchmark-plan.md). The scope amendment takes precedence
+over the candidate lists in Sections 7.2 and 24 of the original protocol.
+
 This project constitutes the computational component of an undergraduate Statistics monograph (bachelor's thesis).
 
 Our research concerns the statistical modelling and short-term probabilistic prediction of continuous glucose monitoring (CGM) time series using classical and Bayesian autoregressive models.

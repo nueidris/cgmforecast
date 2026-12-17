@@ -10,7 +10,8 @@
 #' @param observed Optional numeric matrix of realized glucose (`mg/dL`, `origins x length(horizons)`).
 #' @param transformation Working glucose scale (`"identity"` or `"softplus"`).
 #' @param scale Frozen softplus scale parameter when `transformation == "softplus"`, else `NULL`.
-#' @param levels Distinct central prediction interval probabilities in `(0, 1)`.
+#' @param levels Distinct central prediction interval probabilities in `(0, 1)`,
+#'   or `numeric(0)` to compute scores without interval bounds.
 #' @return A list with `mean`, `scores`, `divergent`, `nsim`, and `seed`.
 #' @export
 forecast_weighted_bayesian_arhmm <- function(
@@ -110,7 +111,11 @@ forecast_weighted_bayesian_arhmm <- function(
     z180 <- 180
   }
 
-  suffix <- check_gaussian_scoring(1, 1, 1, levels)
+  suffix <- if (identical(levels, numeric(0))) {
+    character()
+  } else {
+    check_gaussian_scoring(1, 1, 1, levels)
+  }
   probs <- c((1 - levels) / 2, (1 + levels) / 2)
   qprobs <- stats::qnorm(probs)
   is_sp <- identical(transformation, "softplus")

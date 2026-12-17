@@ -1,5 +1,11 @@
 # ReplaceBG Cohort v2 — Stage D: Bayesian AR-HMM (MS-AR)
 
+This is the historical Stage D pilot. The five-regime increment has
+configured candidates and partial results. Its wall time led to its
+exclusion from active benchmarking and selection. The next benchmark
+covers no-bolus MS-AR with two to four regimes and requires stronger
+posterior diagnostics. See the [benchmark plan](ms-ar-benchmark-plan.md).
+
 ## 1. Protocol & Architecture
 
 - **Frozen Cohort:** `replacebg_v2_p16_21d` (`P = 16` open-loop participants, `21` days each: `14` days Stage-1 initial training + `7` days expanding-prefix validation; `block_steps = 144`, `stride_steps = 3`, `14` LFO stages, `8,808` validation origins, `Micro`-only aggregation).
@@ -15,7 +21,7 @@
 - **Runtime & Memory:** Cumulative single-model wall time `114,394.6s` (`31.78` model-hours across concurrent GPU workers; median `1,469.0s`/model, max `3,422.5s`/model); worker peak RSS median `985 MiB` (max `2,291 MiB`); `0 MiB` new swap under isolated GPU stage subprocesses.
 - **PSIS & HMC Diagnostics:**
   - Total PSIS refits: `596` (median `8.0`/model, range `[3, 20]` — note the first 1-worker checkpoint recorded recycled RSS rows prior to the scalar RSS fix; all subsequent checkpoints record `<= 14` stages).
-  - Chain mixing: median of per-model `median_rhat = 1.6357` (range `[1.4347, 1.8866]`, `max_rhat = 3.9078`), median `median_bulk_ess = 6.8` (min `4.5`), total divergent transitions `500` across all `72` models × `14` stages. Even with short `200+250` HMC chains where multi-modal AR-HMM chains exhibit elevated $\hat{R}$, out-of-sample predictive calibration and density accuracy substantially outperform all prior classical families.
+  - Chain mixing: median of per-model `median_rhat = 1.6357` (range `[1.4347, 1.8866]`, `max_rhat = 3.9078`), median `median_bulk_ess = 6.8` (min `4.5`), total divergent transitions `500` across all `72` models × `14` stages. These diagnostics limit confidence in posterior inference and motivate the follow-up checks.
 
 ## 3. Micro Selection Results by $(K, \text{Transformation})$
 
@@ -48,4 +54,8 @@
 | Stage C (SETAR/X $\pm 1$) | `SETAR(3,4)` | `identity` | 4.4501 | -0.1550 | 561.36 | 765.70 | 16.09 | 0.8547 | 0.9557 |
 | **Stage D (Bayesian AR-HMM)** | **`Softplus-AR-HMM(9,4)`** | **`softplus`** | **4.3237** | **-0.2814** | **547.29** | **741.06** | **15.71** | **0.8709** | **0.9658** |
 
-**Key Takeaway:** Latent Markov-switching heteroskedastic regimes deliver a step-change improvement over every classical linear and threshold-switching family on `replacebg_v2_p16_21d` — improving Micro NLPD by `-0.1192` over `Softplus-ARMA(2,2)` (`-0.2814` vs `-0.1622` relative to Persistence) while also achieving the lowest MSE (`547.29`), gMSE (`741.06`), and MAE (`15.71 mg/dL`).
+Softplus-AR-HMM(9,4) recorded a micro NLPD 0.1192 lower than
+Softplus-ARMA(2,2) on this shared validation cohort. Its MSE, gMSE and
+MAE were also the lowest in the table. These are descriptive pilot
+scores. The divergence count, chain mixing and low ESS limit confidence
+in the posterior and motivate the new benchmark.

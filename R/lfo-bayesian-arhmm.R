@@ -385,12 +385,19 @@ evaluate_lfo_bayesian_arhmm_configuration <- function(specification, context) {
     NULL
   }
 
-  list(
+  output <- list(
     specification = specification,
     grid = profile_grid,
     diagnostics = diagnostics,
     scores = scores
   )
+  if (isTRUE(context$keep_origin_scores) && !is.null(scores)) {
+    output$origin_scores <- cbind(
+      context$targets,
+      scored_all[, setdiff(names(scored_all), c("origin_index", "horizon_steps")), drop = FALSE]
+    )
+  }
+  output
 }
 
 #' Evaluate Bayesian AR-HMM models with GPU greta HMC and PSIS-LFO-CV

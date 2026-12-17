@@ -35,7 +35,8 @@ probabilities at each validation origin.}
 
 \item{scale}{Frozen softplus scale parameter when \code{transformation == "softplus"}, else \code{NULL}.}
 
-\item{levels}{Distinct central prediction interval probabilities in \verb{(0, 1)}.}
+\item{levels}{Distinct central prediction interval probabilities in \verb{(0, 1)},
+or \code{numeric(0)} to compute scores without interval bounds.}
 }
 \value{
 A list with \code{mean}, \code{scores}, \code{divergent}, \code{nsim}, and \code{seed}.

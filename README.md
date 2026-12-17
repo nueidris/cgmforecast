@@ -156,6 +156,15 @@ distinct three-regime order triples, three transformations (`identity`, `log`,
 validation scores, common-order selections, and 512/2,048/4,096
 Rao–Blackwellized simulation sensitivity tables to `outputs/replacebg-setar/`.
 
+## Historical Bayesian benchmarks
+
+The commands below reproduce the completed Bayesian AR/X and ARMA/X
+experiments. These families have been dropped from active benchmarking
+due to computational cost. The [MS-AR](docs/ms-ar-benchmark-plan.md) and
+[TV-AR](docs/tv-ar-benchmark-plan.md) plans describe the active scope and
+the GPU validation workflow. See the [decision log](docs/methodology_decisions.md#active-numerical-bayesian-scope)
+for the excluded families and archived five-regime AR-HMM increment.
+
 Run Bayesian Normal–Inverse-Gamma conjugate inference sequentially by family
 (excluding log-Gaussian per protocol) on the frozen ReplaceBG cohort:
 
